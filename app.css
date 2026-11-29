@@ -36,10 +36,10 @@ a{color:inherit}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
 #map{position:fixed;inset:0;background:var(--bg);z-index:0}
-.leaflet-container{font-family:var(--sans);background:var(--bg)}
-.leaflet-control-attribution{font-size:10px;background:light-dark(rgba(255,255,255,.75),rgba(12,24,38,.7))!important;color:var(--grey)}
-.leaflet-control-attribution a{color:var(--grey)}
-.leaflet-top.leaflet-left{top:calc(var(--hh) + var(--safe-t))}
+.maplibregl-map{font-family:var(--sans)}
+.maplibregl-ctrl-top-left{top:calc(var(--hh) + var(--safe-t))}
+.maplibregl-ctrl-attrib{font-size:10px}
+.maplibregl-marker{cursor:pointer}
 
 /* header */
 .top{position:fixed;top:0;left:0;right:0;z-index:20;background:var(--head);color:#f4eee0;padding-top:var(--safe-t);box-shadow:0 4px 18px rgba(10,20,35,.25)}
@@ -218,8 +218,6 @@ table.gl{width:100%;border-collapse:collapse;font-size:15px}
 .toast{position:fixed;left:50%;bottom:calc(30px + var(--safe-b));transform:translate(-50%,40px);opacity:0;z-index:90;background:#14202e;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;transition:.25s;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.55)}}
-:root[data-theme=dark] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.55)}
 @media (min-width:900px){
   .sheet{left:16px;right:auto;width:420px;margin:0;bottom:16px;border-radius:18px;height:auto!important;top:calc(var(--hh) + var(--safe-t) + 16px)}
   .grab{display:none}

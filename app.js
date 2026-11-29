@@ -51,81 +51,108 @@ async function decrypt(enc, pass) {
 }
 
 /* ---------------- map ---------------- */
-const TILE = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png';
-const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([39, -1.5], 6);
-L.tileLayer(TILE, { subdomains: 'abcd', maxZoom: 19, crossOrigin: true, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>' }).addTo(map);
-map.attributionControl.setPrefix(false);
-const layer = L.layerGroup().addTo(map);
-const routeLayer = L.layerGroup().addTo(map);
-let meMk = null, meCirc = null;
+const OFM = 'https://tiles.openfreemap.org';
+const darkQ = matchMedia('(prefers-color-scheme: dark)');
+const styleUrl = () => OFM + '/styles/' + ((document.documentElement.dataset.theme || (darkQ.matches ? 'dark' : 'light')) === 'dark' ? 'dark' : 'positron');
+const map = new maplibregl.Map({ container: 'map', style: styleUrl(), center: [-1.5, 39], zoom: 5.2, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 0 });
+map.touchZoomRotate.disableRotation();
+map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-left');
+let routeFC = { type: 'FeatureCollection', features: [] };
+function applyRoutes() {
+  if (!map.isStyleLoaded()) return;
+  const src = map.getSource('trip-route');
+  if (src) { src.setData(routeFC); return; }
+  map.addSource('trip-route', { type: 'geojson', data: routeFC });
+  map.addLayer({ id: 'trip-route-casing', type: 'line', source: 'trip-route', filter: ['==', ['get', 'dash'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['get', 'cw'], 'line-opacity': 0.85 } });
+  map.addLayer({ id: 'trip-route-line', type: 'line', source: 'trip-route', filter: ['==', ['get', 'dash'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'], 'line-opacity': 0.9 } });
+  map.addLayer({ id: 'trip-route-dash', type: 'line', source: 'trip-route', filter: ['==', ['get', 'dash'], true], layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [1.5, 2] } });
+}
+map.on('style.load', applyRoutes);
+let styleFallback = false;
+map.on('error', (e) => {
+  // if the dark style is missing, use the light one
+  if (!styleFallback && !map.isStyleLoaded() && /\/styles\/dark/.test(styleUrl()) && e && e.error && /styles/.test(String(e.error.url || e.error.message || ''))) { styleFallback = true; map.setStyle(OFM + '/styles/positron'); }
+});
+darkQ.addEventListener('change', () => map.setStyle(styleUrl()));
 const markers = {};
+let meMk = null;
 
 function headerH() { return $('.top').getBoundingClientRect().height; }
 function sheetVisH() { return isDesk() ? 0 : sheet.getBoundingClientRect().height; }
-function padOpts() {
-  const top = headerH() + 24;
-  if (isDesk()) return { paddingTopLeft: [470, top], paddingBottomRight: [70, 30] };
-  return { paddingTopLeft: [28, top], paddingBottomRight: [70, sheetVisH() + 24] };
+function padding() {
+  const top = headerH() + 28;
+  if (isDesk()) return { top, left: 470, right: 70, bottom: 30 };
+  const H = map.getContainer().clientHeight;
+  return { top, left: 30, right: 72, bottom: Math.min(sheetVisH() + 24, Math.max(40, H - top - 160)) };
 }
+const animOK = () => map.isStyleLoaded();
 function panTo(ll, z) {
   const zoom = z ?? Math.max(map.getZoom(), 14);
-  const size = map.getSize();
-  const top = headerH();
-  const bottom = sheetVisH();
-  const left = isDesk() ? 450 : 0;
-  const tx = left + (size.x - left) / 2, ty = top + (size.y - top - bottom) / 2;
-  const p = map.project(ll, zoom).subtract([tx - size.x / 2, ty - size.y / 2]);
-  map.flyTo(map.unproject(p, zoom), zoom, { duration: 0.6 });
+  const c = map.getContainer();
+  const W = c.clientWidth, H = c.clientHeight;
+  const top = headerH(), bottom = sheetVisH(), left = isDesk() ? 450 : 0;
+  const tx = left + (W - left) / 2, ty = top + (H - top - bottom) / 2;
+  map.flyTo({ center: [ll[1], ll[0]], zoom, offset: [tx - W / 2, ty - H / 2], duration: 700, essential: true, animate: animOK() });
+}
+function fitPts(pts, maxZoom) {
+  if (!pts.length) return;
+  const b = new maplibregl.LngLatBounds();
+  for (const p of pts) b.extend([p[1], p[0]]);
+  map.fitBounds(b, { padding: padding(), maxZoom, duration: 600, animate: animOK() });
 }
 function numMap(d) { const m = {}; let n = 0; for (const s of d.stops) if (s.lat != null) m[s.id] = ++n; return m; }
-function mkIcon(txt, cls) { return L.divIcon({ className: '', html: `<div class="mk ${cls}">${esc(txt)}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }); }
 function kindCls(s) { return s.kind === 'hotel' ? 'h' : s.kind === 'parking' ? 'p' : ''; }
+function clearMarkers() { for (const k in markers) { markers[k].remove(); delete markers[k]; } }
+function addMarker(key, s, txt, cls, onClick) {
+  const el = document.createElement('div');
+  el.innerHTML = `<div class="mk ${cls}">${esc(txt)}</div>`;
+  el.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
+  markers[key] = new maplibregl.Marker({ element: el }).setLngLat([s.lon, s.lat]).addTo(map);
+}
+function setRoutes(list) { routeFC = { type: 'FeatureCollection', features: list }; applyRoutes(); }
+function routeFeature(d, main, pts, dash) {
+  return { type: 'Feature', properties: { day: d.n, dash, color: main ? '#14304f' : (d.n % 2 ? '#14304f' : '#b08d3f'), w: main ? 5 : 3, cw: main ? 8 : 5 }, geometry: { type: 'LineString', coordinates: pts.map((p) => [p[1], p[0]]) } };
+}
 
 function drawDay(d, fit = true) {
-  layer.clearLayers(); routeLayer.clearLayers();
-  for (const k in markers) delete markers[k];
+  clearMarkers();
   const nums = numMap(d), done = doneSet();
   const pts = [];
   for (const s of d.stops) {
     if (s.lat == null) continue;
-    const m = L.marker([s.lat, s.lon], { icon: mkIcon(nums[s.id], kindCls(s) + (done.has(s.id) ? ' done' : '')), keyboard: false, riseOnHover: true })
-      .on('click', () => openStop(s.id, true)).addTo(layer);
-    markers[s.id] = m;
+    addMarker(s.id, s, nums[s.id], kindCls(s) + (done.has(s.id) ? ' done' : ''), () => openStop(s.id, true));
     if (!s.nofit) pts.push([s.lat, s.lon]);
   }
   for (const p of d.route) pts.push(p);
-  drawRoute(d, true);
-  if (fit && pts.length) map.fitBounds(L.latLngBounds(pts), { ...padOpts(), maxZoom: 15 });
+  const cached = LS.get(routeKey(d), null);
+  setRoutes([routeFeature(d, true, cached || d.route, !cached)]);
+  if (!cached && navigator.onLine) fetchRoute(d).then((r) => { if (r && S.day === d && S.view !== 'overview') setRoutes([routeFeature(d, true, r, false)]); });
+  if (fit) fitPts(pts, 15);
 }
 function drawOverview(fit = true) {
-  layer.clearLayers(); routeLayer.clearLayers();
-  for (const k in markers) delete markers[k];
-  const pts = [];
+  clearMarkers();
+  const pts = [], feats = [], missing = [];
   for (const d of S.trip.days) {
-    drawRoute(d, false);
+    const cached = LS.get(routeKey(d), null);
+    feats.push(routeFeature(d, false, cached || d.route, !cached));
+    if (!cached) missing.push(d);
     const seen = new Set();
     for (const s of d.stops) {
       if (s.lat == null || s.nofit) continue;
+      if (s.kind !== 'hotel' && s.kind !== 'sight') continue;
       const key = s.lat.toFixed(3) + s.lon.toFixed(3);
       if (seen.has(key)) continue; seen.add(key);
-      if (s.kind !== 'hotel' && s.kind !== 'sight') continue;
-      L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', html: `<div class="mk sm ${kindCls(s)}">${d.n}</div>`, iconSize: [20, 20], iconAnchor: [10, 10] }) })
-        .on('click', () => openStop(s.id, true)).addTo(layer);
+      addMarker('o-' + s.id, s, d.n, 'sm ' + kindCls(s), () => openStop(s.id, true));
       pts.push([s.lat, s.lon]);
     }
   }
-  if (fit && pts.length) map.fitBounds(L.latLngBounds(pts), { ...padOpts(), maxZoom: 12 });
-}
-async function drawRoute(d, main) {
-  const style = main ? { color: '#14304f', weight: 5, opacity: 0.8 } : { color: d.n % 2 ? '#14304f' : '#b08d3f', weight: 3, opacity: 0.7 };
-  const cached = LS.get(routeKey(d), null);
-  const line = L.polyline(cached || d.route, cached ? style : { ...style, dashArray: '6 8', weight: 3 }).addTo(routeLayer);
-  if (!cached && navigator.onLine) {
-    const pts = await fetchRoute(d);
-    if (pts && routeLayer.hasLayer(line)) { routeLayer.removeLayer(line); L.polyline(pts, style).addTo(routeLayer); }
+  setRoutes(feats);
+  if (missing.length && navigator.onLine) {
+    Promise.all(missing.map(fetchRoute)).then(() => { if (S.view === 'overview') setRoutes(S.trip.days.map((d) => { const c = LS.get(routeKey(d), null); return routeFeature(d, false, c || d.route, !c); })); });
   }
+  if (fit) fitPts(pts, 12);
 }
-function routeKey(d) { return 'rt:' + S.trip.id + ':' + d.n + ':' + d.route.map((p) => p.join(',')).join(';').length; }
+function routeKey(d) { let h = 0; const str = JSON.stringify(d.route); for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return 'rt:' + S.trip.id + ':' + d.n + ':' + h; }
 async function fetchRoute(d) {
   try {
     const coords = d.route.map((p) => p[1] + ',' + p[0]).join(';');
@@ -144,9 +171,9 @@ async function fetchRoute(d) {
     return out;
   } catch (e) { return null; }
 }
+function markerEl(id) { const m = markers[id]; return m ? m.getElement().firstChild : null; }
 function selectMarker(id) {
-  for (const k in markers) { const el = markers[k].getElement(); if (el) el.firstChild.classList.toggle('sel', k === id); }
-  if (markers[id]) markers[id].setZIndexOffset(1000);
+  for (const k in markers) { const el = markers[k].getElement(); el.firstChild.classList.toggle('sel', k === id); el.style.zIndex = k === id ? 5 : ''; }
 }
 
 /* ---------------- location ---------------- */
@@ -159,9 +186,9 @@ function startGeo(center) {
   S.watch = navigator.geolocation.watchPosition((p) => {
     S.me = [p.coords.latitude, p.coords.longitude]; S.acc = p.coords.accuracy;
     if (!meMk) {
-      meMk = L.marker(S.me, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, zIndexOffset: 2000 }).addTo(map);
-      meCirc = L.circle(S.me, { radius: S.acc, color: '#2a7de1', weight: 1, fillOpacity: 0.08, interactive: false }).addTo(map);
-    } else { meMk.setLatLng(S.me); meCirc.setLatLng(S.me).setRadius(S.acc); }
+      const el = document.createElement('div'); el.className = 'me';
+      meMk = new maplibregl.Marker({ element: el }).setLngLat([S.me[1], S.me[0]]).addTo(map);
+    } else meMk.setLngLat([S.me[1], S.me[0]]);
     if (first && S.follow) panTo(S.me, Math.max(map.getZoom(), 14));
     first = false;
     updateDist();
@@ -400,7 +427,7 @@ sbody.addEventListener('click', (e) => {
     dn.setAttribute('aria-pressed', on);
     const sp = dn.querySelector('span'); if (sp) sp.textContent = on ? 'Done' : 'Mark done';
     const row = sbody.querySelector(`[data-row="${CSS.escape(id)}"]`); if (row) row.classList.toggle('done', on);
-    const m = markers[id]; if (m && m.getElement()) m.getElement().firstChild.classList.toggle('done', on);
+    const me2 = markerEl(id); if (me2) me2.classList.toggle('done', on);
     return;
   }
   const sy = t.closest('[data-say]');
@@ -508,7 +535,7 @@ function openMore() {
     <div class="sec">Offline maps</div>
     <div class="card">
       <p style="margin:0 0 8px">Saves the map around every stop and along every route, plus routes and the app. GPS works without signal.</p>
-      <p class="muted" id="offInfo">${off ? `Saved ${esc(off.n)} map tiles on ${esc(off.at)}.` : 'Nothing saved yet. Use Wi-Fi: about 40–80 MB.'}</p>
+      <p class="muted" id="offInfo">${off ? `Saved ${esc(off.n)} map tiles on ${esc(off.at)}.` : 'Nothing saved yet. Use Wi-Fi: about 30–60 MB.'}</p>
       <div class="prog" id="offProg" hidden><i></i></div>
       <div class="btns"><button class="btn pri" type="button" data-act="dl">Download whole trip</button><button class="btn" type="button" data-act="clear">Delete maps</button></div>
     </div>
@@ -518,13 +545,14 @@ function openMore() {
     <div class="sec">This phone</div>
     <div class="card">
       <div class="btns"><button class="btn" type="button" data-act="geo">${S.watch != null ? 'Stop location' : 'Start location'}</button><button class="btn" type="button" data-act="lock">Lock app</button></div>
-      <p class="muted" style="margin:0">"Done" marks and the checklist stay on this phone only. Data updated ${esc(S.data.updated)}. Map © OpenStreetMap contributors © CARTO. Routes OSRM. Weather Open-Meteo.</p>
+      <p class="muted" style="margin:0">"Done" marks and the checklist stay on this phone only. Data updated ${esc(S.data.updated)}. Map © OpenStreetMap contributors, OpenFreeMap, OpenMapTiles. Routes OSRM. Weather Open-Meteo.</p>
     </div>`);
 }
 
 /* ---------------- offline download ---------------- */
 const lon2x = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
 const lat2y = (lat, z) => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };
+const tileKey = (u) => u.replace(/\/planet\/[^/]+\/(\d+\/\d+\/\d+\.pbf)/, '/planet/$1');
 function addBox(set, la1, lo1, la2, lo2, z) {
   const x1 = lon2x(Math.min(lo1, lo2), z), x2 = lon2x(Math.max(lo1, lo2), z), y1 = lat2y(Math.max(la1, la2), z), y2 = lat2y(Math.min(la1, la2), z);
   for (let x = x1; x <= x2; x++) for (let y = y1; y <= y2; y++) set.add(`${z}/${x}/${y}`);
@@ -535,23 +563,40 @@ function tileList() {
     const pts = d.stops.filter((s) => s.lat != null && !s.nofit).map((s) => [s.lat, s.lon]);
     if (!pts.length) continue;
     const la = pts.map((p) => p[0]), lo = pts.map((p) => p[1]);
-    for (let z = 6; z <= 10; z++) addBox(set, Math.min(...la) - 0.05, Math.min(...lo) - 0.05, Math.max(...la) + 0.05, Math.max(...lo) + 0.05, z);
+    for (let z = 4; z <= 9; z++) addBox(set, Math.min(...la) - 0.1, Math.min(...lo) - 0.1, Math.max(...la) + 0.1, Math.max(...lo) + 0.1, z);
     const route = LS.get(routeKey(d), null) || d.route;
     for (let i = 1; i < route.length; i++) {
       const a = route[i - 1], b = route[i];
-      const steps = Math.max(1, Math.ceil(km(a, b) / 0.8));
+      const steps = Math.max(1, Math.ceil(km(a, b) / 1.2));
       for (let k = 0; k <= steps; k++) {
         const p = [a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps];
-        for (let z = 11; z <= 13; z++) set.add(`${z}/${lon2x(p[1], z)}/${lat2y(p[0], z)}`);
+        for (let z = 10; z <= 13; z++) set.add(`${z}/${lon2x(p[1], z)}/${lat2y(p[0], z)}`);
       }
     }
     for (const p of pts) {
-      addBox(set, p[0] - 0.009, p[1] - 0.011, p[0] + 0.009, p[1] + 0.011, 14);
-      addBox(set, p[0] - 0.006, p[1] - 0.0075, p[0] + 0.006, p[1] + 0.0075, 15);
-      addBox(set, p[0] - 0.004, p[1] - 0.005, p[0] + 0.004, p[1] + 0.005, 16);
+      addBox(set, p[0] - 0.02, p[1] - 0.025, p[0] + 0.02, p[1] + 0.025, 13);
+      addBox(set, p[0] - 0.012, p[1] - 0.015, p[0] + 0.012, p[1] + 0.015, 14);
     }
   }
-  return [...set].map((k) => { const [z, x, y] = k.split('/'); return `https://${'abcd'[Math.abs(+x + +y) % 4]}.basemaps.cartocdn.com/light_all/${z}/${x}/${y}@2x.png`; });
+  return [...set];
+}
+async function styleAssets() {
+  // style JSONs, TileJSON, sprites and glyphs for both themes
+  const out = { urls: new Set(), tiles: null };
+  for (const name of ['positron', 'dark']) {
+    const su = `${OFM}/styles/${name}`;
+    out.urls.add(su);
+    const st = await (await fetch(su)).json();
+    for (const src of Object.values(st.sources || {})) {
+      if (src.url) { out.urls.add(src.url); if (!out.tiles) { const tj = await (await fetch(src.url)).json(); out.tiles = tj.tiles[0]; } }
+    }
+    const sprites = Array.isArray(st.sprite) ? st.sprite.map((x) => x.url) : st.sprite ? [st.sprite] : [];
+    for (const sp of sprites) for (const sfx of ['.json', '.png', '@2x.json', '@2x.png']) out.urls.add(sp + sfx);
+    const stacks = new Set();
+    for (const l of st.layers || []) { const f = l.layout && l.layout['text-font']; if (Array.isArray(f) && typeof f[0] === 'string') stacks.add(f.join(',')); }
+    if (st.glyphs) for (const fs of stacks) for (const r of ['0-255', '256-511', '8192-8447']) out.urls.add(st.glyphs.replace('{fontstack}', fs).replace('{range}', r));
+  }
+  return out;
 }
 async function downloadAll(btn) {
   if (!('caches' in window)) { toast('This browser cannot save maps.'); return; }
@@ -559,30 +604,33 @@ async function downloadAll(btn) {
   btn.disabled = true;
   const info = $('#offInfo'), prog = $('#offProg'), bar = prog.firstElementChild;
   prog.hidden = false;
-  info.textContent = 'Getting routes…';
-  for (const d of S.trip.days) if (!LS.get(routeKey(d), null)) await fetchRoute(d);
-  for (const d of S.trip.days) await fetchWx(d);
-  const urls = tileList();
-  const cache = await caches.open('tiles-v1');
-  let done = 0, fail = 0, i = 0;
-  const one = async (u) => {
-    try {
-      if (await cache.match(u)) return;
-      const r = await fetch(u, { mode: 'cors' });
-      if (r.ok) await cache.put(u, r); else fail++;
-    } catch (e) { fail++; }
-  };
-  const worker = async () => { while (i < urls.length) { const u = urls[i++]; await one(u); done++; if (done % 10 === 0 || done === urls.length) { bar.style.width = (done / urls.length * 100).toFixed(1) + '%'; info.textContent = `Saving map tiles: ${done} of ${urls.length}${fail ? ` (${fail} failed)` : ''}`; } } };
-  await Promise.all(Array.from({ length: 6 }, worker));
-  const at = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  LS.set('offline:' + S.trip.id, { n: urls.length - fail, at });
-  info.textContent = fail ? `Saved ${urls.length - fail} tiles. ${fail} failed: try again later.` : `Done. Saved ${urls.length} map tiles on ${at}.`;
+  try {
+    info.textContent = 'Getting routes and weather…';
+    for (const d of S.trip.days) if (!LS.get(routeKey(d), null)) await fetchRoute(d);
+    for (const d of S.trip.days) await fetchWx(d);
+    info.textContent = 'Getting map styles…';
+    const sa = await styleAssets();
+    const assets = await caches.open('mapassets-v1');
+    for (const u of sa.urls) { try { const r = await fetch(u); if (r.ok) await assets.put(u, r); } catch (e) {} }
+    const tiles = await caches.open('tiles-v2');
+    const list = tileList().map((k) => { const [z, x, y] = k.split('/'); return sa.tiles.replace('{z}', z).replace('{x}', x).replace('{y}', y); });
+    let done = 0, fail = 0, i = 0;
+    const one = async (u) => {
+      const key = tileKey(u);
+      try { if (await tiles.match(key)) return; const r = await fetch(u); if (r.ok) await tiles.put(key, r); else fail++; } catch (e) { fail++; }
+    };
+    const worker = async () => { while (i < list.length) { const u = list[i++]; await one(u); done++; if (done % 5 === 0 || done === list.length) { bar.style.width = (done / list.length * 100).toFixed(1) + '%'; info.textContent = `Saving map: ${done} of ${list.length}${fail ? ` (${fail} failed)` : ''}`; } } };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    const at = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    LS.set('offline:' + S.trip.id, { n: list.length - fail, at });
+    info.textContent = fail ? `Saved ${list.length - fail} map pieces. ${fail} failed: try again.` : `Done. Map saved on ${at}.`;
+  } catch (e) { info.textContent = 'Download stopped. Check the connection and try again.'; }
   btn.disabled = false;
   if (S.view === 'overview') openOverview();
 }
 async function settingsAct(act, btn) {
   if (act === 'dl') downloadAll(btn);
-  if (act === 'clear') { if ('caches' in window) await caches.delete('tiles-v1'); LS.del('offline:' + S.trip.id); $('#offInfo').textContent = 'Maps deleted.'; }
+  if (act === 'clear') { if ('caches' in window) { await caches.delete('tiles-v2'); await caches.delete('mapassets-v1'); } LS.del('offline:' + S.trip.id); $('#offInfo').textContent = 'Maps deleted.'; }
   if (act === 'geo') { if (S.watch != null) { stopGeo(); LS.del('geo'); btn.textContent = 'Start location'; } else { startGeo(false); btn.textContent = 'Stop location'; } }
   if (act === 'lock') { LS.del('pass'); location.reload(); }
 }
@@ -616,7 +664,7 @@ function start(data) {
   setSheet(isDesk() ? 'half' : 'half');
   setTrip(LS.get('trip', data.trips[0].id));
   if (LS.get('geo', 0)) startGeo(false);
-  addEventListener('resize', () => { measure(); map.invalidateSize(); });
+  addEventListener('resize', () => { measure(); map.resize(); });
 }
 $('#tripBtn').addEventListener('click', openTrips);
 $('#bookBtn').addEventListener('click', () => openBookings());

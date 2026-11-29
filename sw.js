@@ -1,22 +1,24 @@
 // Offline: app shell cache-first, trip data network-first, map tiles cache-first.
-const V = 'v1';
+const V = 'v2';
 const SHELL = 'shell-' + V;
-const TILES = 'tiles-v1';
+const TILES = 'tiles-v2';
+const ASSETS = 'mapassets-v1';
 const DATA = 'data-v1';
-const FILES = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/qrcode.js', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'data.enc.json'];
+const FILES = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/qrcode.js', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'data.enc.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('shell-') && k !== SHELL).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => (k.startsWith('shell-') && k !== SHELL) || k === 'tiles-v1').map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-async function cacheFirst(req, name) {
-  const hit = await caches.match(req, { ignoreSearch: name === SHELL });
+async function cacheFirst(req, name, key) {
+  const k = key || req;
+  const hit = await caches.match(k, { ignoreSearch: name === SHELL });
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok) (await caches.open(name)).put(req, res.clone());
+  if (res.ok) (await caches.open(name)).put(k, res.clone());
   return res;
 }
 async function networkFirst(req, name) {
@@ -30,6 +32,8 @@ async function networkFirst(req, name) {
     throw e;
   }
 }
+// vector tiles: stored without the weekly version folder, so saved maps keep working
+const tileKey = (u) => u.replace(/\/planet\/[^/]+\/(\d+\/\d+\/\d+\.pbf)/, '/planet/$1');
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
@@ -41,6 +45,11 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(cacheFirst(req, SHELL));
     return;
   }
-  if (url.hostname.endsWith('basemaps.cartocdn.com')) { e.respondWith(cacheFirst(req, TILES)); return; }
+  if (url.hostname === 'tiles.openfreemap.org') {
+    if (/\/planet\/[^/]+\/\d+\/\d+\/\d+\.pbf$/.test(url.pathname)) { e.respondWith(cacheFirst(req, TILES, tileKey(req.url))); return; }
+    if (url.pathname.startsWith('/styles/') || /^\/planet\/?$/.test(url.pathname)) { e.respondWith(networkFirst(req, ASSETS)); return; }
+    e.respondWith(cacheFirst(req, ASSETS));
+    return;
+  }
   if (url.hostname === 'api.open-meteo.com' || url.hostname === 'router.project-osrm.org') { e.respondWith(networkFirst(req, DATA)); }
 });
