@@ -1,9 +1,10 @@
 // Offline: app shell cache-first, trip data network-first, map tiles cache-first.
-const V = 'v3';
+const V = 'v4';
 const SHELL = 'shell-' + V;
 const TILES = 'tiles-v2';
 const ASSETS = 'mapassets-v1';
 const DATA = 'data-v1';
+const DEM = 'dem-v1';
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/qrcode.js', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'data.enc.json'];
 
 self.addEventListener('install', (e) => {
@@ -51,5 +52,6 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(cacheFirst(req, ASSETS));
     return;
   }
+  if (url.hostname === 's3.amazonaws.com' && url.pathname.startsWith('/elevation-tiles-prod/')) { e.respondWith(cacheFirst(req, DEM)); return; }
   if (url.hostname === 'api.open-meteo.com' || url.hostname === 'router.project-osrm.org') { e.respondWith(networkFirst(req, DATA)); }
 });

@@ -56,7 +56,7 @@ async function decrypt(enc, pass) {
 }
 
 /* ---------------- map ---------------- */
-const C = { green: '#1f6b4f', coral: '#e2725b' };
+const C = { green: '#4D7C0F', coral: '#EA580C' };
 const OFM = 'https://tiles.openfreemap.org';
 const darkQ = matchMedia('(prefers-color-scheme: dark)');
 const styleUrl = () => OFM + '/styles/' + ((document.documentElement.dataset.theme || (darkQ.matches ? 'dark' : 'light')) === 'dark' ? 'dark' : 'positron');
@@ -73,14 +73,48 @@ function applyRoutes() {
   map.addLayer({ id: 'trip-route-line', type: 'line', source: 'trip-route', filter: ['==', ['get', 'dash'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'], 'line-opacity': 0.9 } });
   map.addLayer({ id: 'trip-route-dash', type: 'line', source: 'trip-route', filter: ['==', ['get', 'dash'], true], layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [1.5, 2] } });
 }
-map.on('style.load', applyRoutes);
+// relief: open elevation tiles (AWS Terrain Tiles, Terrarium format), shaded under the labels
+const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+let curStyle = styleUrl();
+function addRelief() {
+  if (map.getSource('dem-hs')) return;
+  const src = { type: 'raster-dem', tiles: [DEM], tileSize: 256, encoding: 'terrarium', maxzoom: 15, attribution: 'Relief © <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a>' };
+  map.addSource('dem-hs', src);
+  map.addSource('dem-3d', { ...src });
+  const dark = /\/dark$/.test(curStyle);
+  const firstSym = (map.getStyle().layers || []).find((l) => l.type === 'symbol');
+  map.addLayer({ id: 'relief', type: 'hillshade', source: 'dem-hs', paint: {
+    'hillshade-exaggeration': dark ? 0.6 : 0.5,
+    'hillshade-shadow-color': dark ? '#000000' : '#5b4a32',
+    'hillshade-highlight-color': dark ? '#4a4440' : '#ffffff',
+    'hillshade-accent-color': dark ? '#1c1917' : '#6b5a3e',
+  } }, firstSym && firstSym.id);
+  if (S.tilt) map.setTerrain({ source: 'dem-3d', exaggeration: 1.4 });
+}
+map.on('style.load', () => { try { addRelief(); } catch (e) {} applyRoutes(); });
+function setStyleUrl(u) { curStyle = u; map.setStyle(u); }
 let styleFallback = false;
 map.on('error', (e) => {
   // if the dark style is missing, use the light one
   const msg = String((e && e.error && (e.error.url || e.error.message)) || '');
-  if (!styleFallback && !map.isStyleLoaded() && /\/styles\/dark/.test(styleUrl()) && /styles/.test(msg)) { styleFallback = true; map.setStyle(OFM + '/styles/positron'); }
+  if (!styleFallback && !map.isStyleLoaded() && /\/styles\/dark/.test(curStyle) && /styles/.test(msg)) { styleFallback = true; setStyleUrl(OFM + '/styles/positron'); }
 });
-darkQ.addEventListener('change', () => { styleFallback = false; map.setStyle(styleUrl()); });
+darkQ.addEventListener('change', () => { styleFallback = false; setStyleUrl(styleUrl()); });
+function setTilt(on) {
+  S.tilt = on;
+  const b = $('#tiltBtn'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  try {
+    if (on) {
+      if (map.getSource('dem-3d')) map.setTerrain({ source: 'dem-3d', exaggeration: 1.4 });
+      map.dragRotate.enable(); map.touchPitch.enable(); map.touchZoomRotate.enableRotation();
+      map.easeTo({ pitch: 60, duration: 800, animate: animOK() });
+    } else {
+      map.setTerrain(null);
+      map.dragRotate.disable(); map.touchPitch.disable(); map.touchZoomRotate.disableRotation();
+      map.easeTo({ pitch: 0, bearing: 0, duration: 600, animate: animOK() });
+    }
+  } catch (e) {}
+}
 const markers = {};
 let meMk = null;
 
@@ -264,18 +298,63 @@ function pickVoice() {
   voice = vs.find((v) => v.lang === 'es-ES' && /Mónica|Monica|Marisol/i.test(v.name)) || vs.find((v) => v.lang === 'es-ES') || vs.find((v) => /^es/.test(v.lang)) || null;
 }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-function stopSpeech() { if ('speechSynthesis' in window) speechSynthesis.cancel(); S.speaking = null; resetPlayBtns(); }
+const SILENT = 'data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+let audioReady = false;
+function unlockAudio() {
+  // iPhone: use the "playback" audio session so speech is heard, and wake audio with a silent sound
+  if (audioReady) return;
+  audioReady = true;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  try { const a = new Audio(SILENT); a.playsInline = true; const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+}
+function chunks(text) {
+  // short pieces: Safari stops long utterances without telling
+  const out = [];
+  for (const para of text.split(/\n+/)) {
+    const parts = para.match(/[^.!?;:]+[.!?;:»"]*\s*/g) || [para];
+    let cur = '';
+    for (const p of parts) {
+      if ((cur + p).length > 220 && cur) { out.push(cur.trim()); cur = ''; }
+      cur += p;
+    }
+    if (cur.trim()) out.push(cur.trim());
+  }
+  return out.filter(Boolean);
+}
+function stopSpeech() {
+  if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
+  S.speaking = null; resetPlayBtns();
+}
 function say(text, btn) {
   if (!('speechSynthesis' in window)) { toast('This phone cannot read aloud.'); return; }
+  unlockAudio();
+  const synth = speechSynthesis;
   const was = S.speaking;
-  stopSpeech();
+  const busy = synth.speaking || synth.pending;
+  if (busy) synth.cancel();
+  S.speaking = null; resetPlayBtns();
   if (was === btn) return;
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'es-ES'; if (voice) u.voice = voice; u.rate = 0.96;
-  u.onend = u.onerror = () => { if (S.speaking === btn) { S.speaking = null; resetPlayBtns(); } };
+  const list = chunks(text);
+  if (!list.length) return;
   S.speaking = btn;
   btn.innerHTML = ICON.stop + '<span>Stop</span>';
-  speechSynthesis.speak(u);
+  const done = () => { if (S.speaking === btn) { S.speaking = null; resetPlayBtns(); } };
+  const run = () => {
+    if (S.speaking !== btn) return;
+    list.forEach((c, i) => {
+      const u = new SpeechSynthesisUtterance(c);
+      u.lang = 'es-ES';
+      if (voice && voice.localService) u.voice = voice;
+      u.rate = 0.95;
+      if (i === list.length - 1) u.onend = done;
+      u.onerror = (e) => { if (e.error !== 'interrupted' && e.error !== 'canceled') { toast('Cannot read aloud: ' + e.error); done(); } };
+      synth.speak(u);
+    });
+    if (synth.paused) synth.resume();
+  };
+  // Safari drops speech that starts right after a cancel: wait a moment
+  if (busy) setTimeout(run, 150); else run();
+  setTimeout(() => { if (S.speaking === btn && !synth.speaking) toast('No sound? Turn off Silent Mode and raise the volume.'); }, 3000);
 }
 function resetPlayBtns() { for (const b of document.querySelectorAll('[data-say]')) b.innerHTML = ICON.play + '<span>Listen</span>'; }
 
@@ -618,7 +697,7 @@ function openMore(scrollTo) {
     <div class="sec">Offline map · ${esc(t.title)}</div>
     <div class="card">
       <p style="margin:0 0 8px">Saves the map around every stop and along every route, plus routes and weather. GPS works without signal.</p>
-      <p class="muted" id="offInfo">${off ? `Saved on ${esc(off.at)}.` : 'Nothing saved yet. Use Wi-Fi: about 30–60 MB.'}</p>
+      <p class="muted" id="offInfo">${off ? `Saved on ${esc(off.at)}.` : 'Nothing saved yet. Use Wi-Fi: about 50–90 MB.'}</p>
       <div class="prog" id="offProg" hidden><i></i></div>
       <div class="btns"><button class="btn pri" type="button" data-act="dl">Download this trip</button><button class="btn" type="button" data-act="clear">Delete maps</button></div>
     </div>
@@ -628,7 +707,7 @@ function openMore(scrollTo) {
     <div class="sec">This phone</div>
     <div class="card">
       <div class="btns"><button class="btn" type="button" data-act="geo">${S.watch != null ? 'Stop location' : 'Start location'}</button><button class="btn" type="button" data-act="lock">Lock app</button></div>
-      <p class="muted" style="margin:0">"Done" marks and the checklist stay on this phone only. Data updated ${esc(S.data.updated)}. Map © OpenStreetMap contributors, OpenFreeMap, OpenMapTiles. Routes OSRM. Weather Open-Meteo.</p>
+      <p class="muted" style="margin:0">"Done" marks and the checklist stay on this phone only. Data updated ${esc(S.data.updated)}. Map © OpenStreetMap contributors, OpenFreeMap, OpenMapTiles. Relief: Terrain Tiles (AWS Open Data). Routes OSRM. Weather Open-Meteo.</p>
     </div>`);
   if (scrollTo) { const el = $('#' + scrollTo); if (el) setTimeout(() => el.scrollIntoView({ block: 'start' }), 30); }
 }
@@ -665,6 +744,21 @@ function tileList() {
   }
   return [...set];
 }
+function demList() {
+  const set = new Set();
+  for (const d of S.trip.days) {
+    const pts = d.stops.filter((s) => s.lat != null && !s.nofit).map((s) => [s.lat, s.lon]);
+    if (!pts.length) continue;
+    const la = pts.map((p) => p[0]), lo = pts.map((p) => p[1]);
+    for (let z = 5; z <= 9; z++) addBox(set, Math.min(...la) - 0.1, Math.min(...lo) - 0.1, Math.max(...la) + 0.1, Math.max(...lo) + 0.1, z);
+    for (const route of dayRoute(d).segs) for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1], b = route[i], steps = Math.max(1, Math.ceil(km(a, b) / 3));
+      for (let k = 0; k <= steps; k++) { const p = [a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps]; for (let z = 10; z <= 11; z++) set.add(`${z}/${lon2x(p[1], z)}/${lat2y(p[0], z)}`); }
+    }
+    for (const p of pts) addBox(set, p[0] - 0.02, p[1] - 0.025, p[0] + 0.02, p[1] + 0.025, 12);
+  }
+  return [...set].map((k) => { const [z, x, y] = k.split('/'); return DEM.replace('{z}', z).replace('{x}', x).replace('{y}', y); });
+}
 async function styleAssets() {
   const out = { urls: new Set(), tiles: null };
   for (const name of ['positron', 'dark']) {
@@ -699,11 +793,14 @@ async function downloadAll(btn) {
     const assets = await caches.open('mapassets-v1');
     for (const u of sa.urls) { try { const r = await fetch(u); if (r.ok) await assets.put(u, r); } catch (e) {} }
     const tiles = await caches.open('tiles-v2');
-    const list = tileList().map((k) => { const [z, x, y] = k.split('/'); return sa.tiles.replace('{z}', z).replace('{x}', x).replace('{y}', y); });
+    const dem = await caches.open('dem-v1');
+    const vec = tileList().map((k) => { const [z, x, y] = k.split('/'); return sa.tiles.replace('{z}', z).replace('{x}', x).replace('{y}', y); });
+    const list = vec.concat(demList());
     let done = 0, fail = 0, i = 0;
     const one = async (u) => {
-      const key = tileKey(u);
-      try { if (await tiles.match(key)) return; const r = await fetch(u); if (r.ok) await tiles.put(key, r); else fail++; } catch (e) { fail++; }
+      const isDem = u.startsWith('https://s3.amazonaws.com/');
+      const c = isDem ? dem : tiles, key = isDem ? u : tileKey(u);
+      try { if (await c.match(key)) return; const r = await fetch(u, { mode: 'cors' }); if (r.ok) await c.put(key, r); else fail++; } catch (e) { fail++; }
     };
     const worker = async () => { while (i < list.length) { const u = list[i++]; await one(u); done++; if (done % 5 === 0 || done === list.length) { bar.style.width = (done / list.length * 100).toFixed(1) + '%'; info.textContent = `Saving map: ${done} of ${list.length}${fail ? ` (${fail} failed)` : ''}`; } } };
     await Promise.all(Array.from({ length: 6 }, worker));
@@ -715,7 +812,7 @@ async function downloadAll(btn) {
 }
 async function settingsAct(act, btn) {
   if (act === 'dl') downloadAll(btn);
-  if (act === 'clear') { if ('caches' in window) { await caches.delete('tiles-v2'); await caches.delete('mapassets-v1'); } LS.del('offline:' + S.trip.id); $('#offInfo').textContent = 'Maps deleted.'; }
+  if (act === 'clear') { if ('caches' in window) { await caches.delete('tiles-v2'); await caches.delete('mapassets-v1'); await caches.delete('dem-v1'); } LS.del('offline:' + S.trip.id); $('#offInfo').textContent = 'Maps deleted.'; }
   if (act === 'geo') { if (S.watch != null) { stopGeo(); LS.del('geo'); btn.textContent = 'Start location'; } else { startGeo(false); btn.textContent = 'Stop location'; } }
   if (act === 'lock') { LS.del('pass'); location.reload(); }
   if (act === 'todo') openMore('todoSec');
@@ -753,6 +850,7 @@ $('#tripBtn').addEventListener('click', openHome);
 $('#bookBtn').addEventListener('click', () => openBookings());
 $('#moreBtn').addEventListener('click', () => openMore());
 $('#locBtn').addEventListener('click', () => startGeo(true));
+$('#tiltBtn').addEventListener('click', () => setTilt(!S.tilt));
 $('#fitBtn').addEventListener('click', () => { if (S.view === 'overview' || !S.day) drawOverview(); else drawDay(S.day); });
 $('#homeLock').addEventListener('click', () => { LS.del('pass'); location.reload(); });
 
