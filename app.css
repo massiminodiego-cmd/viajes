@@ -190,6 +190,27 @@ h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em;text-wrap:balance}
 .box.datos .play,.box.kids .play{background:var(--coral)}
 .play svg{width:14px;height:14px;fill:currentColor;stroke:none}
 .dist{font-variant-numeric:tabular-nums}
+/* booking times */
+.tx{border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 12px;background:var(--paper)}
+.btns+.tx,.tx+.tx{margin-top:0}
+.txh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:15px;margin-bottom:8px}
+.txh svg{width:20px;height:20px;color:var(--greenT);stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.txh b{font-size:17px}
+.txh span{color:var(--grey)}
+.txh em{font-style:normal;margin-left:auto;color:var(--grey);font-size:14px;white-space:nowrap}
+.txt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0;margin:0;align-items:stretch}
+.txt dt{color:var(--grey);font-size:15px;padding:7px 12px 7px 0;border-top:1px solid var(--line);white-space:nowrap;display:flex;align-items:center}
+.txt dd{margin:0;text-align:right;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;padding:7px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;align-items:flex-end}
+.txt dd small{font-size:13px;font-weight:400;color:var(--grey)}
+.txt dt:first-of-type,.txt dd:first-of-type{border-top:0}
+.txt dd.big{font-size:20px;color:var(--accent)}
+.txt dd.yes{color:var(--ok)}
+.txt dd.no{color:var(--due)}
+.txa{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--leer)}
+.txa span{font-size:14px;color:var(--grey)}
+.txa b{font-size:19px;font-variant-numeric:tabular-nums;color:var(--greenT)}
+.txn{font-size:14px;color:var(--grey);margin:8px 0 0}
+.tx.none{border-style:dashed}
 
 /* overview */
 .ovh{font-size:26px;line-height:1.12}

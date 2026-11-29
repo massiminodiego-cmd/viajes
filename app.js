@@ -314,6 +314,39 @@ function boxHTML(b) {
   return `<div class="box ${esc(b.type)}"><h3><span class="sp">${esc(b.title)}</span>${play}</h3>${txt}${items}</div>`;
 }
 
+/* ---------------- booking times panel ---------------- */
+function bookingPanel(b, date) {
+  if (!b) return '';
+  const row = (k, v, cls = '', note = '') => `<dt>${esc(k)}</dt><dd class="${cls}">${esc(v)}${note ? `<small>${esc(note)}</small>` : ''}</dd>`;
+  if (b.legs) {
+    const legs = date ? b.legs.filter((l) => l.date === date || l.arrDate === date) : b.legs;
+    return legs.map((l) => `<div class="tx">
+      <div class="txh">${ICON.plane}<b>${esc(l.flight)}</b><span>${esc(l.from)} → ${esc(l.to)}</span><em>${esc(fmtDay(l.date))}</em></div>
+      <dl class="txt">${row('Be at the airport', l.arriveBy)}${row('Check-in closes', l.checkin)}${row('Boarding · gate closes', l.gate)}${row('Take-off', l.dep, 'big')}</dl>
+      <div class="txa"><span>Landing</span><b>${esc(fmtDay(l.arrDate))} · ${esc(l.arr)}</b><span>${esc(l.to.replace(/ \(.*/, ''))} · local time</span></div>
+    </div>`).join('') + (b.legNote ? `<p class="txn">${esc(b.legNote)}</p>` : '');
+  }
+  if (b.rental) {
+    const r = b.rental;
+    const hl = (x) => (date && x.date === date ? 'big' : '');
+    return `<div class="tx"><div class="txh">${ICON.car}<b>${esc(b.name.replace(/^Auto · /, ''))}</b><em>${esc(b.code)}</em></div>
+      <dl class="txt">${row('Pick-up', `${fmtDay(r.pick.date)} · ${r.pick.time}`, hl(r.pick))}${row('Return', `${fmtDay(r.ret.date)} · ${r.ret.time}`, hl(r.ret))}${row('Where', r.pick.place)}</dl></div>`;
+  }
+  if (b.stay) {
+    const st = b.stay;
+    return `<div class="tx"><div class="txh">${ICON.bed}<b>${esc(b.name)}</b><em>${st.nights} night${st.nights === 1 ? '' : 's'}</em></div>
+      <dl class="txt">${row('Check-in', `${fmtDay(st.in)} · ${st.inTime}`, date === st.in ? 'big' : '', st.inNote || '')}${row('Check-out', `${fmtDay(st.out)} · ${st.outTime}`, date === st.out ? 'big' : '')}${row('Breakfast', st.breakfast ? 'Included' : 'Not included', st.breakfast ? 'yes' : 'no')}</dl>
+      ${st.note ? `<p class="txn">${esc(st.note)}</p>` : ''}</div>`;
+  }
+  if (b.entry) {
+    const e = b.entry;
+    return `<div class="tx"><div class="txh">${ICON.ticket}<b>${esc(b.name)}</b><em>${esc(fmtDay(e.date))}</em></div>
+      <dl class="txt">${e.rows.map((r, i) => row(r[0], r[1], i === e.rows.length - 1 ? 'big' : '')).join('')}</dl>
+      ${e.note ? `<p class="txn">${esc(e.note)}</p>` : ''}</div>`;
+  }
+  return '';
+}
+
 /* ---------------- speech ---------------- */
 let voice = null;
 const NOVELTY = /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Kathy|Ralph)\b/i;
@@ -613,9 +646,10 @@ function openStop(id) {
     <div class="btns">
       ${s.lat != null || s.q ? `<a class="btn pri" href="${esc(wazeUrl(s))}" target="_blank" rel="noopener">${ICON.go}Waze</a>` : ''}
       ${listen.length ? `<button class="btn" type="button" data-say="all">${ICON.play}<span>Listen</span></button>` : ''}
-      <button class="btn" type="button" data-done="${esc(s.id)}" aria-pressed="${done}">${ICON.check}<span>${done ? 'Done' : 'Mark done'}</span></button>
+      <button class="btn" type="button" data-done="${esc(s.id)}" aria-pressed="${done}" aria-label="Mark as done">${ICON.check}<span>Done</span></button>
       ${bk ? `<button class="btn" type="button" data-book="${esc(bk.id)}">${ICON.ticket}Booking</button>` : ''}
     </div>
+    ${bk ? bookingPanel(bk, d.date) : s.kind === 'hotel' && !(S.trip.bookings || []).length ? `<div class="tx none"><div class="txh">${ICON.bed}<b>Not booked yet</b></div><p class="txn">No booking found in the mail for this night.</p></div>` : ''}
     ${(s.boxes || []).map(boxHTML).join('')}
     <div class="btns pn">
       ${prev ? `<button class="btn" type="button" data-open="${esc(prev.id)}">${ICON.back}<span>${esc(prev.time)}</span></button>` : '<span></span>'}
@@ -634,7 +668,7 @@ sbody.addEventListener('click', (e) => {
   const dn = t.closest('[data-done]');
   if (dn) {
     const id = dn.dataset.done, on = toggleDone(id);
-    for (const b of sbody.querySelectorAll(`[data-done="${CSS.escape(id)}"]`)) { b.setAttribute('aria-pressed', on); const sp = b.querySelector('span'); if (sp) sp.textContent = on ? 'Done' : 'Mark done'; }
+    for (const b of sbody.querySelectorAll(`[data-done="${CSS.escape(id)}"]`)) { b.setAttribute('aria-pressed', on);  }
     const row = sbody.querySelector(`[data-row="${CSS.escape(id)}"]`); if (row) row.classList.toggle('done', on);
     const me2 = markerEl(id); if (me2) me2.classList.toggle('done', on);
     return;
@@ -693,6 +727,7 @@ function openBookings(focus) {
     return `<article class="card" id="bk-${esc(b.id)}">
       <h3>${esc(b.name)}</h3><div class="when">${esc(b.when)}</div>
       <span class="pay ${b.pay.state === 'paid' ? 'paid' : 'due'}">${esc(b.pay.text)}</span>
+      ${bookingPanel(b, null)}
       <dl class="kv">
         <dt>Code</dt><dd><span class="code">${esc(b.code)}</span> <button class="mini" type="button" data-copy="${esc(b.code)}">${ICON.copy}Copy</button></dd>
         ${b.pin ? `<dt>PIN</dt><dd><span class="code">${esc(b.pin)}</span></dd>` : ''}
