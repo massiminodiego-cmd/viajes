@@ -308,11 +308,154 @@ function spoken(b) {
 }
 function boxHTML(b) {
   const i = BOXES.push(b) - 1;
-  const txt = b.text ? b.text.split('\n\n').map((p) => `<p>${esc(p)}</p>`).join('') : '';
-  const items = b.items ? `<ul>${b.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  const txt = b.text ? b.text.split('\n\n').map((p) => `<p>${mk(esc(p))}</p>`).join('') : '';
+  const items = b.items ? `<ul>${b.items.map((x) => `<li>${mk(esc(x))}</li>`).join('')}</ul>` : '';
   const play = LISTEN.has(b.type) ? `<button class="play" type="button" data-say="${i}" aria-label="Listen">${ICON.play}<span>Listen</span></button>` : '';
   return `<div class="box ${esc(b.type)}"><h3><span class="sp">${esc(b.title)}</span>${play}</h3>${txt}${items}</div>`;
 }
+
+
+/* ---------------- words: marks in stories, word card, word hunt ---------------- */
+let MARKED = new Set();
+const wordsOf = (t = S.trip) => (t && t.words) || [];
+const wordById = (id) => wordsOf().find((w) => w.id === id);
+const formsOf = (w) => [...w.w.split(' / '), ...(w.alt || [])].filter(Boolean);
+let WRX = null, WRXtrip = null, WFORM = new Map();
+function wordRx() {
+  if (WRXtrip === S.trip) return WRX;
+  WRXtrip = S.trip; WFORM = new Map();
+  const forms = [];
+  for (const w of wordsOf()) for (const f of formsOf(w)) { const k = f.toLocaleLowerCase('es'); if (!WFORM.has(k)) { WFORM.set(k, w.id); forms.push(f); } }
+  forms.sort((a, b) => b.length - a.length);
+  WRX = forms.length ? new RegExp('(^|[^\\p{L}\\p{N}])(' + forms.map((f) => esc(f).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\p{L}\\p{N}])', 'giu') : null;
+  return WRX;
+}
+function mk(html) {
+  // mark the first time each word shows in this view; tap opens the word card
+  const rx = wordRx(); if (!rx) return html;
+  return html.replace(rx, (m, pre, f) => {
+    const id = WFORM.get(f.toLocaleLowerCase('es'));
+    if (!id || MARKED.has(id)) return m;
+    MARKED.add(id);
+    return `${pre}<button type="button" class="wd" data-word="${esc(id)}">${f}</button>`;
+  });
+}
+const wordsAt = (ids) => { const set = new Set(ids); return wordsOf().filter((w) => w.at.some((a) => set.has(a))); };
+function wordChips(list, title) {
+  if (!list.length) return '';
+  return `<div class="sec wsec"><span>${esc(title)}</span><button class="lnkbtn" type="button" data-words="1">All words</button></div>
+    <div class="wchips">${list.map((w) => `<button class="wchip${isFound(w.id) ? ' f' : ''}" type="button" data-word="${esc(w.id)}"><b>${esc(w.w)}</b><small>${esc(w.es)}</small></button>`).join('')}</div>`;
+}
+const players = () => LS.get('players', []);
+const foundKey = () => 'found:' + S.trip.id;
+const foundMap = () => LS.get(foundKey(), {});
+const foundBy = (id) => foundMap()[id] || [];
+const isFound = (id) => foundBy(id).length > 0;
+function toggleFound(id, who) {
+  const m = foundMap(), a = new Set(m[id] || []);
+  a.has(who) ? a.delete(who) : a.add(who);
+  if (a.size) m[id] = [...a]; else delete m[id];
+  LS.set(foundKey(), m);
+  return a.has(who);
+}
+function scoreHTML() {
+  const ws = wordsOf(), ps = players(), m = foundMap();
+  if (!ps.length) return `<b>${ws.filter((w) => (m[w.id] || []).length).length}</b> of ${ws.length} found`;
+  return ps.map((p) => `<span class="sc"><b>${ws.filter((w) => (m[w.id] || []).includes(p)).length}</b> ${esc(p)}</span>`).join('') + `<span class="muted"> of ${ws.length}</span>`;
+}
+function initialOf(p) {
+  // first letter, or two letters when two players share the first one
+  const ps = players(), one = (x) => x.slice(0, 1).toUpperCase();
+  return ps.filter((x) => one(x) === one(p)).length > 1 ? p.slice(0, 2) : one(p);
+}
+const rowMarks = (id) => foundBy(id).map((p) => (p === '*' ? '✓' : esc(initialOf(p)))).join(' ');
+function voiceFor(lang) {
+  if (!lang || !('speechSynthesis' in window)) return null;
+  if (/^es/i.test(lang)) { if (!voice) pickVoice(); return voice; }
+  const base = lang.split('-')[0].toLowerCase();
+  let best = null, bs = -1;
+  for (const v of speechSynthesis.getVoices()) {
+    const vl = v.lang.replace('_', '-');
+    if (vl.split('-')[0].toLowerCase() !== base || NOVELTY.test(v.name)) continue;
+    let sc = 0;
+    if (/premium/i.test(v.name)) sc += 40; else if (/enhanced|mejorad/i.test(v.name)) sc += 25;
+    if (vl.toLowerCase() === lang.toLowerCase()) sc += 6;
+    if (v.localService) sc += 2;
+    if (sc > bs) { bs = sc; best = v; }
+  }
+  return best;
+}
+function wordPieces(w) {
+  // the word in its own language (or the written pronunciation), then the meaning in Spanish
+  const sp = voiceFor('es-ES'), spl = sp ? sp.lang : 'es-ES';
+  const v = w.tts ? voiceFor(w.tts) : null;
+  const word = w.w.split(' · ')[0].replace(/ \/ /g, ', ');
+  const first = v ? { t: word, v, l: v.lang, r: voiceRate() * 0.85, end: true }
+    : { t: (w.say || word).split(',')[0].replace(/ · /g, ', ').replace(/-/g, ''), v: sp, l: spl, r: voiceRate() * 0.9, end: true };
+  return [first, { t: w.es, v: sp, l: spl, end: true }];
+}
+function openWord(id) {
+  const w = wordById(id); if (!w) return;
+  const v = $('#wordview'), ps = players(), who = foundBy(id);
+  const stops = (w.at || []).map((sid) => findStop(sid)).filter(Boolean);
+  const fb = (key, label) => `<button class="btn fnd" type="button" data-found="${esc(key)}" aria-pressed="${who.includes(key)}">${ICON.check}<span>${esc(label)}</span></button>`;
+  v.innerHTML = `<div class="wcard" role="dialog" aria-modal="true" aria-labelledby="wvW">
+    <div class="wl">${esc(w.ln)}${w.hunt ? ' · on signs' : ''}</div>
+    <h2 id="wvW">${esc(w.w)}</h2>
+    ${w.say ? `<div class="wsay">se dice «${esc(w.say)}»</div>` : ''}
+    <p class="wes">${esc(w.es)}</p>
+    ${w.note ? `<p class="wnote">${esc(w.note)}</p>` : ''}
+    ${stops.length ? `<div class="wat"><span>Where</span>${stops.map((s) => `<button type="button" class="wst" data-wopen="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>` : ''}
+    <div class="wbtns"><button class="btn" type="button" data-say="w">${ICON.play}<span>Listen</span></button>${ps.length ? ps.map((p) => fb(p, p)).join('') : fb('*', 'Found it')}</div>
+    <button class="btn wclose" type="button" data-wx="1">Close</button></div>`;
+  v.dataset.id = id;
+  v.hidden = false;
+}
+function closeWord() {
+  const v = $('#wordview'); if (v.hidden) return;
+  if (S.speaking && v.contains(S.speaking)) stopSpeech();
+  v.hidden = true;
+}
+function refreshWord(id) {
+  const f = isFound(id), q = CSS.escape(id);
+  for (const el of document.querySelectorAll(`.wchip[data-word="${q}"], .wrow[data-word="${q}"]`)) el.classList.toggle('f', f);
+  for (const el of document.querySelectorAll(`.wrow[data-word="${q}"] .wf`)) el.innerHTML = rowMarks(id);
+  const sc = $('#wscore'); if (sc) sc.innerHTML = scoreHTML();
+}
+$('#wordview').addEventListener('click', (e) => {
+  const v = e.currentTarget, w = wordById(v.dataset.id);
+  if (e.target === v || e.target.closest('[data-wx]')) { closeWord(); return; }
+  const sy = e.target.closest('[data-say]'); if (sy && w) { say(wordPieces(w), sy); return; }
+  const f = e.target.closest('[data-found]');
+  if (f && w) { const on = toggleFound(w.id, f.dataset.found); f.setAttribute('aria-pressed', on); refreshWord(w.id); return; }
+  const o = e.target.closest('[data-wopen]'); if (o) { closeWord(); page.hidden = true; openStop(o.dataset.wopen); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$('#wordview').hidden) closeWord(); else if (!$('#qrview').hidden) $('#qrview').hidden = true;
+});
+function openWords(keepScroll) {
+  const t = S.trip, ws = wordsOf(t), y = pbody.scrollTop;
+  const row = (w) => `<li><button class="wrow${isFound(w.id) ? ' f' : ''}" type="button" data-word="${esc(w.id)}"><span class="ww"><b>${esc(w.w)}</b>${w.say ? `<small>«${esc(w.say)}»</small>` : ''}</span><span class="wm">${esc(w.es)}</span><span class="wf">${rowMarks(w.id)}</span></button></li>`;
+  const sign = ws.filter((w) => w.hunt), hear = ws.filter((w) => !w.hunt);
+  openPage('Words', `
+    <p class="muted" style="margin:0 0 12px">${esc(t.wordsSub || '')}</p>
+    <div class="card"><div class="wgame"><b>Word hunt</b><span id="wscore">${scoreHTML()}</span></div>
+      <p class="muted" style="margin:6px 0 10px">Tap a word. Mark who found it on a sign or heard it.</p>
+      <form class="plf" id="plForm"><input id="plIn" type="text" autocomplete="off" autocapitalize="words" placeholder="Players: names, separated by commas" value="${esc(players().join(', '))}" aria-label="Players"><button class="btn" type="submit">Save</button></form></div>
+    ${sign.length ? `<div class="sec">On signs</div><ul class="wlist">${sign.map(row).join('')}</ul>` : ''}
+    ${hear.length ? `<div class="sec">You'll hear</div><ul class="wlist">${hear.map(row).join('')}</ul>` : ''}`);
+  if (keepScroll) pbody.scrollTop = y;
+}
+$('#pbody').addEventListener('submit', (e) => {
+  if (e.target.id !== 'plForm') return;
+  e.preventDefault();
+  const names = [...new Set($('#plIn').value.split(/[,;]+/).map((x) => x.trim().slice(0, 20)).filter(Boolean))].slice(0, 6);
+  LS.set('players', names);
+  $('#plIn').blur();
+  openWords(true);
+  toast(names.length ? 'Players saved' : 'No players: one shared count');
+});
 
 /* ---------------- booking times panel ---------------- */
 function bookingPanel(b, date) {
@@ -411,7 +554,7 @@ function say(text, btn) {
   if (busy) synth.cancel();
   S.speaking = null; resetPlayBtns();
   if (was === btn) return;
-  const list = chunks(text);
+  const list = Array.isArray(text) ? text : chunks(text);
   if (!list.length) return;
   const token = {};
   S.speaking = btn; S.token = token;
@@ -423,9 +566,10 @@ function say(text, btn) {
     if (i >= list.length) { done(); return; }
     const piece = list[i++];
     const u = new SpeechSynthesisUtterance(piece.t);
-    u.lang = voice ? voice.lang : 'es-ES';
-    if (voice) u.voice = voice;
-    u.rate = voiceRate(); u.pitch = 1;
+    const vv = piece.v !== undefined ? piece.v : voice;
+    u.lang = piece.l || (vv ? vv.lang : 'es-ES');
+    if (vv) u.voice = vv;
+    u.rate = piece.r || voiceRate(); u.pitch = 1;
     // storyteller pauses: short after a sentence, longer after a title or paragraph
     u.onend = () => setTimeout(next, piece.end ? 650 : 260);
     u.onerror = (e) => { if (e.error !== 'interrupted' && e.error !== 'canceled') { toast('Cannot read aloud: ' + e.error); done(); } };
@@ -530,8 +674,11 @@ function renderHome(q) {
   for (const t of trips) for (const d of t.days) for (const s of d.stops) {
     if (fold(s.name + ' ' + (s.desc || '')).includes(term)) sHits.push({ t, d, s });
   }
+  const wHits = [];
+  for (const t of trips) for (const w of t.words || []) if (fold([w.w, ...(w.alt || []), w.es].join(' ')).includes(term)) wHits.push({ t, w });
   let html = tHits.map(tripCard).join('');
   if (sHits.length) html += `<div class="sec">Places</div><ul class="hits">${sHits.slice(0, 40).map((h) => `<li><button type="button" data-hit="${esc(h.t.id)}|${esc(h.s.id)}">${ICON.pin}<span><b>${esc(h.s.name)}</b><small>${esc(h.t.title)} · Day ${h.d.n} · ${esc(fmtDay(h.d.date))}</small></span></button></li>`).join('')}</ul>`;
+  if (wHits.length) html += `<div class="sec">Words</div><ul class="hits">${wHits.slice(0, 30).map((h) => `<li><button type="button" data-whit="${esc(h.t.id)}|${esc(h.w.id)}"><span class="wico" aria-hidden="true">Aa</span><span><b>${esc(h.w.w)}</b><small>${esc(h.w.es)} · ${esc(h.t.title)}</small></span></button></li>`).join('')}</ul>`;
   if (!html) html = `<p class="muted center">Nothing found for "${esc(q)}".</p>`;
   list.innerHTML = html;
 }
@@ -547,6 +694,8 @@ $('#qClear').addEventListener('click', () => { $('#q').value = ''; renderHome(''
 $('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); $('#q').blur(); });
 $('#homeList').addEventListener('click', (e) => {
   const c = e.target.closest('[data-trip]'); if (c) { setTrip(c.dataset.trip); startGeo(false); return; }
+  const wh = e.target.closest('[data-whit]');
+  if (wh) { const [tid, wid] = wh.dataset.whit.split('|'); setTrip(tid); startGeo(false); openWord(wid); return; }
   const h = e.target.closest('[data-hit]');
   if (h) { const [tid, sid] = h.dataset.hit.split('|'); setTrip(tid, true); openStop(sid); startGeo(false); }
 });
@@ -572,7 +721,7 @@ $('#days').addEventListener('click', (e) => {
 
 /* ---------------- views ---------------- */
 function openOverview() {
-  S.view = 'overview'; S.day = null; S.stop = null; BOXES = [];
+  S.view = 'overview'; S.day = null; S.stop = null; BOXES = []; MARKED = new Set();
   stopSpeech();
   renderChips();
   const t = S.trip, today = todayStr();
@@ -587,7 +736,7 @@ function openOverview() {
     <h2 class="ovh">${esc(t.subtitle)}</h2>
     ${cnt}
     ${t.note ? `<p class="note">${esc(t.note)}</p>` : ''}
-    <div class="meta"><span>${esc(t.summary)}</span>${pend ? `<button class="lnkbtn" type="button" data-more="1"><b>${pend}</b> to do before the trip</button>` : ''}</div>
+    <div class="meta"><span>${esc(t.summary)}</span>${pend ? `<button class="lnkbtn" type="button" data-more="1"><b>${pend}</b> to do before the trip</button>` : ''}${wordsOf(t).length ? `<button class="lnkbtn" type="button" data-words="1"><b>${wordsOf(t).length}</b> words to find</button>` : ''}</div>
     <ul class="dl">${t.days.map((d) => { const dd = pd(d.date); return `<li><button type="button" data-goday="${d.n}"><span class="d">${WD[dd.getDay()]} ${dd.getDate()}<small>Day ${d.n}</small></span><span>${esc(d.title)}<br><small class="muted">${esc(d.sleep)}</small></span><span class="km">${d.km} km</span></button></li>`; }).join('')}</ul>`;
   sbody.scrollTop = 0;
   drawOverview();
@@ -595,7 +744,7 @@ function openOverview() {
 
 function openDay(n, keepSheet) {
   const d = S.trip.days.find((x) => x.n === n); if (!d) return;
-  S.view = 'day'; S.day = d; S.stop = null; BOXES = [];
+  S.view = 'day'; S.day = d; S.stop = null; BOXES = []; MARKED = new Set();
   stopSpeech();
   renderChips();
   const nums = numMap(d), done = doneSet();
@@ -604,7 +753,7 @@ function openDay(n, keepSheet) {
     <div class="eyebrow">Day ${d.n} · ${fmtDay(d.date)}${isToday ? ' · Today' : ''}</div>
     <h2 class="dtitle">${esc(d.title)}</h2>
     <div class="meta"><span><b>${d.km} km</b> by car</span><span>Sleep: <b>${esc(d.sleep)}</b></span>${d.sunset ? `<span>Sunset <b>${esc(d.sunset)}</b></span>` : ''}</div>
-    ${d.lead ? `<p class="lead">${esc(d.lead)}</p>` : ''}
+    ${d.lead ? `<p class="lead">${mk(esc(d.lead))}</p>` : ''}
     <div class="wx" id="wx"><span class="muted">Weather…</span></div>
     <ul class="tl">${d.stops.map((s) => {
       const n = nums[s.id];
@@ -616,6 +765,7 @@ function openDay(n, keepSheet) {
         <div class="bd" data-open="${esc(s.id)}" role="button" tabindex="0"><div class="nm">${esc(s.name)}</div>${s.desc ? `<div class="ds">${esc(s.desc)}</div>` : ''}${xtra ? `<div class="xtra">${xtra}</div>` : ''}</div>
         <button class="chk" type="button" data-done="${esc(s.id)}" aria-pressed="${done.has(s.id)}" aria-label="Mark ${esc(s.name)} as done"><i></i></button></li>`;
     }).join('')}</ul>
+    ${wordChips(wordsAt(d.stops.map((x) => x.id)), 'Words of the day')}
     ${(d.boxes && d.boxes.length) || d.food ? '<div class="sec">About the day</div>' : ''}
     ${(d.boxes || []).map(boxHTML).join('')}
     ${d.food ? boxHTML({ type: 'comer', title: 'Dónde comer · qué probar', text: d.food }) : ''}`;
@@ -629,7 +779,7 @@ function openStop(id) {
   const s = findStop(id); if (!s) return;
   const d = dayOf(id);
   if (!S.day || S.day.n !== d.n || S.view === 'overview') { S.day = d; drawDay(d, false); }
-  S.view = 'stop'; S.stop = s; BOXES = [];
+  S.view = 'stop'; S.stop = s; BOXES = []; MARKED = new Set();
   stopSpeech();
   renderChips();
   const done = doneSet().has(id);
@@ -642,7 +792,7 @@ function openStop(id) {
     <div class="eyebrow">${esc(s.time)}</div>
     <h2 class="stitle">${esc(s.name)}</h2>
     <div class="srow">${(s.tags || []).map(tagHTML).join('')}${s.lat != null ? `<span class="dist" data-dist="${esc(s.id)}">${esc(distTxt(s))}</span>` : ''}</div>
-    ${s.desc ? `<p class="sdesc">${esc(s.desc)}</p>` : ''}
+    ${s.desc ? `<p class="sdesc">${mk(esc(s.desc))}</p>` : ''}
     <div class="btns">
       ${s.lat != null || s.q ? `<a class="btn pri" href="${esc(wazeUrl(s))}" target="_blank" rel="noopener">${ICON.go}Waze</a>` : ''}
       ${listen.length ? `<button class="btn" type="button" data-say="all">${ICON.play}<span>Listen</span></button>` : ''}
@@ -650,6 +800,7 @@ function openStop(id) {
       ${bk ? `<button class="btn" type="button" data-book="${esc(bk.id)}">${ICON.ticket}Booking</button>` : ''}
     </div>
     ${bk ? bookingPanel(bk, d.date) : s.kind === 'hotel' && !(S.trip.bookings || []).length ? `<div class="tx none"><div class="txh">${ICON.bed}<b>Not booked yet</b></div><p class="txn">No booking found in the mail for this night.</p></div>` : ''}
+    ${wordChips(wordsAt([s.id]), "Words you'll see")}
     ${(s.boxes || []).map(boxHTML).join('')}
     <div class="btns pn">
       ${prev ? `<button class="btn" type="button" data-open="${esc(prev.id)}">${ICON.back}<span>${esc(prev.time)}</span></button>` : '<span></span>'}
@@ -663,6 +814,8 @@ function openStop(id) {
 
 sbody.addEventListener('click', (e) => {
   const t = e.target;
+  const wd = t.closest('[data-word]'); if (wd) { openWord(wd.dataset.word); return; }
+  if (t.closest('[data-words]')) { openWords(); return; }
   const g = t.closest('[data-goday]'); if (g) { openDay(+g.dataset.goday); return; }
   const o = t.closest('[data-open]'); if (o) { openStop(o.dataset.open); return; }
   const dn = t.closest('[data-done]');
@@ -747,6 +900,7 @@ function qrSvg(msg) {
   try { const q = qrcode(0, 'M'); q.addData(msg); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) { return '<p>QR error</p>'; }
 }
 pbody.addEventListener('click', async (e) => {
+  const wd = e.target.closest('[data-word]'); if (wd) { openWord(wd.dataset.word); return; }
   const c = e.target.closest('[data-copy]');
   if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast('Copied'); } catch (err) { toast(c.dataset.copy); } return; }
   const q = e.target.closest('[data-qr]'); if (q) { const [k, i] = q.dataset.qr.split(':'); showQR(k, +i); return; }
@@ -785,6 +939,7 @@ function openMore(scrollTo) {
     </div>
     <div class="sec" id="todoSec">Checklist</div>
     <div class="card">${(t.todo || []).length ? `<ul class="todo">${t.todo.map((x) => `<li class="${doneT.has(x.id) ? 'done' : ''}"><span>${esc(x.text)}</span><button class="chk" type="button" data-todo="${esc(x.id)}" aria-pressed="${doneT.has(x.id)}" aria-label="Done"><i></i></button></li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Nothing pending.</p>'}</div>
+    ${wordsOf(t).length ? `<div class="sec">Words</div><div class="card"><p style="margin:0 0 6px">${esc(t.wordsSub || '')}</p><p class="muted" style="margin:0 0 10px">Word hunt: ${scoreHTML()}</p><button class="btn" type="button" data-act="words">Open words</button></div>` : ''}
     ${annex}
     <div class="sec">Story voice</div>
     <div class="card" id="voiceCard"></div>
@@ -917,6 +1072,7 @@ async function settingsAct(act, btn) {
   if (act === 'geo') { if (S.watch != null) { stopGeo(); LS.del('geo'); btn.textContent = 'Start location'; } else { startGeo(false); btn.textContent = 'Stop location'; } }
   if (act === 'lock') { LS.del('pass'); location.reload(); }
   if (act === 'todo') openMore('todoSec');
+  if (act === 'words') openWords();
   if (act === 'voicetest') say('Esta es la voz que va a leer las historias. Glen Coe es el valle más famoso de Escocia, y su fama tiene dos motivos: uno geológico y uno humano.', btn);
 }
 
