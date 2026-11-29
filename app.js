@@ -25,7 +25,24 @@ const ICON = {
   mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
   link: '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>',
   pin: '<svg viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>',
+  book: '<svg viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5zM12 6v13"/></svg>',
+  spark: '<svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/></svg>',
+  star: '<svg viewBox="0 0 24 24"><path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z"/></svg>',
+  film: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>',
+  info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></svg>',
+  umbrella: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 18 0zM12 12v6a2 2 0 0 0 4 0M12 3v0"/></svg>',
+  alert: '<svg viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>',
+  sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19"/></svg>',
+  cloudsun: '<svg viewBox="0 0 24 24"><path d="M9 4v1.5M3.5 9.5H5M5 5l1 1M13 5l-1 1"/><path d="M6.3 11.5A3.5 3.5 0 0 1 12.6 8"/><path d="M8 20h9a4 4 0 0 0 .5-8 5 5 0 0 0-9.5 1A3.5 3.5 0 0 0 8 20z"/></svg>',
+  cloud: '<svg viewBox="0 0 24 24"><path d="M7 19h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 19z"/></svg>',
+  fog: '<svg viewBox="0 0 24 24"><path d="M7 13h10a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.5 1.5A3.3 3.3 0 0 0 7 13zM4 17h16M6 21h12"/></svg>',
+  rain: '<svg viewBox="0 0 24 24"><path d="M7 15h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 15zM8 18l-1 3M12 18l-1 3M16 18l-1 3"/></svg>',
+  snow: '<svg viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/></svg>',
+  storm: '<svg viewBox="0 0 24 24"><path d="M7 14h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 14zM13 15l-3 4h4l-3 4"/></svg>',
+  thermo: '<svg viewBox="0 0 24 24"><path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0zM12 9v7"/></svg>',
 };
+const BOXICON = { leer: 'book', pelicula: 'film', datos: 'spark', buscar: 'search', kids: 'star', comer: 'fork', practico: 'info', lluvia: 'umbrella', ojo: 'alert' };
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -59,6 +76,12 @@ async function decrypt(enc, pass) {
 const C = { green: '#4D7C0F', coral: '#EA580C' };
 const OFM = 'https://tiles.openfreemap.org';
 const darkQ = matchMedia('(prefers-color-scheme: dark)');
+const DAYC = {
+  light: ['#4D7C0F', '#EA580C', '#57534E', '#CA8A04', '#365314', '#9A3412', '#A16207', '#292524'],
+  dark: ['#A3C76D', '#FB8B4E', '#D6D3D1', '#F2B23E', '#7FA14A', '#F0845C', '#E0B055', '#FAF7F2'],
+};
+const isDark = () => document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : darkQ.matches;
+const dayColor = (n, mode) => { const a = DAYC[mode || (isDark() ? 'dark' : 'light')]; return a[(n - 1) % a.length]; };
 const styleUrl = () => OFM + '/styles/' + ((document.documentElement.dataset.theme || (darkQ.matches ? 'dark' : 'light')) === 'dark' ? 'dark' : 'positron');
 const map = new maplibregl.Map({ container: 'map', style: styleUrl(), center: [-3, 47], zoom: 4, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 0 });
 map.touchZoomRotate.disableRotation();
@@ -145,9 +168,10 @@ const segsOf = (r) => (r && r.length && Array.isArray(r[0][0]) ? r : [r || []]);
 function numMap(d) { const m = {}; let n = 0; for (const s of d.stops) if (s.lat != null) m[s.id] = ++n; return m; }
 function kindCls(s) { return s.kind === 'hotel' ? 'h' : s.kind === 'parking' ? 'p' : ''; }
 function clearMarkers() { for (const k in markers) { markers[k].remove(); delete markers[k]; } }
-function addMarker(key, s, txt, cls, onClick) {
+function addMarker(key, s, txt, cls, onClick, color) {
   const el = document.createElement('div');
   el.innerHTML = `<div class="mk ${cls}">${esc(txt)}</div>`;
+  if (color) { el.firstChild.style.background = color; el.firstChild.style.color = isDark() ? '#1C1917' : '#fff'; }
   el.setAttribute('role', 'button');
   el.setAttribute('aria-label', s.name);
   el.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
@@ -155,7 +179,7 @@ function addMarker(key, s, txt, cls, onClick) {
 }
 function setRoutes(list) { routeFC = { type: 'FeatureCollection', features: list }; applyRoutes(); }
 function routeFeature(d, main, segs, dash) {
-  return { type: 'Feature', properties: { day: d.n, dash, color: main ? C.green : (d.n % 2 ? C.green : C.coral), w: main ? 5 : 3, cw: main ? 8 : 5 }, geometry: { type: 'MultiLineString', coordinates: segs.map((seg) => seg.map((p) => [p[1], p[0]])) } };
+  return { type: 'Feature', properties: { day: d.n, dash, color: main ? C.green : dayColor(d.n), w: main ? 5 : 3, cw: main ? 8 : 5 }, geometry: { type: 'MultiLineString', coordinates: segs.map((seg) => seg.map((p) => [p[1], p[0]])) } };
 }
 function routeKey(d) { let h = 0; const str = JSON.stringify(d.route); for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return 'rt2:' + S.trip.id + ':' + d.n + ':' + h; }
 function dayRoute(d) { const c = LS.get(routeKey(d), null); return c ? { segs: c, real: true } : { segs: segsOf(d.route), real: false }; }
@@ -187,7 +211,7 @@ function drawOverview(fit = true) {
       if (s.kind !== 'hotel' && s.kind !== 'sight') continue;
       const key = s.lat.toFixed(3) + s.lon.toFixed(3);
       if (seen.has(key)) continue; seen.add(key);
-      addMarker('o-' + s.id, s, d.n, 'sm ' + kindCls(s), () => openStop(s.id, true));
+      addMarker('o-' + s.id, s, d.n, 'sm' + (s.kind === 'hotel' ? ' sq' : ''), () => openStop(s.id, true), dayColor(d.n));
       pts.push([s.lat, s.lon]);
     }
   }
@@ -311,7 +335,8 @@ function boxHTML(b) {
   const txt = b.text ? b.text.split('\n\n').map((p) => `<p>${mk(esc(p))}</p>`).join('') : '';
   const items = b.items ? `<ul>${b.items.map((x) => `<li>${mk(esc(x))}</li>`).join('')}</ul>` : '';
   const play = LISTEN.has(b.type) ? `<button class="play" type="button" data-say="${i}" aria-label="Listen">${ICON.play}<span>Listen</span></button>` : '';
-  return `<div class="box ${esc(b.type)}"><h3><span class="sp">${esc(b.title)}</span>${play}</h3>${txt}${items}</div>`;
+  const ic = ICON[BOXICON[b.type]] || ICON.info;
+  return `<div class="box ${esc(b.type)}${LISTEN.has(b.type) ? ' story' : ''}"><h3><span class="bi" aria-hidden="true">${ic}</span><span class="sp">${esc(b.title)}</span>${play}</h3>${txt}${items}</div>`;
 }
 
 
@@ -458,8 +483,9 @@ $('#pbody').addEventListener('submit', (e) => {
 });
 
 /* ---------------- booking times panel ---------------- */
-function bookingPanel(b, date) {
+function bookingPanel(b, date, inPage) {
   if (!b) return '';
+  const head = (icon, title, sub) => (inPage ? '' : `<div class="txh">${icon}<span class="txw"><b>${esc(title)}</b><em>${esc(sub)}</em></span></div>`);
   const row = (k, v, cls = '', note = '') => `<dt>${esc(k)}</dt><dd class="${cls}">${esc(v)}${note ? `<small>${esc(note)}</small>` : ''}</dd>`;
   if (b.legs) {
     const legs = date ? b.legs.filter((l) => l.date === date || l.arrDate === date) : b.legs;
@@ -472,18 +498,18 @@ function bookingPanel(b, date) {
   if (b.rental) {
     const r = b.rental;
     const hl = (x) => (date && x.date === date ? 'big' : '');
-    return `<div class="tx"><div class="txh">${ICON.car}<b>${esc(b.name.replace(/^Auto · /, ''))}</b><em>${esc(b.code)}</em></div>
+    return `<div class="tx">${head(ICON.car, b.name.replace(/^Auto · /, ''), b.code)}
       <dl class="txt">${row('Pick-up', `${fmtDay(r.pick.date)} · ${r.pick.time}`, hl(r.pick))}${row('Return', `${fmtDay(r.ret.date)} · ${r.ret.time}`, hl(r.ret))}${row('Where', r.pick.place)}</dl></div>`;
   }
   if (b.stay) {
     const st = b.stay;
-    return `<div class="tx"><div class="txh">${ICON.bed}<b>${esc(b.name)}</b><em>${st.nights} night${st.nights === 1 ? '' : 's'}</em></div>
+    return `<div class="tx">${head(ICON.bed, b.name, `${st.nights} night${st.nights === 1 ? '' : 's'}`)}
       <dl class="txt">${row('Check-in', `${fmtDay(st.in)} · ${st.inTime}`, date === st.in ? 'big' : '', st.inNote || '')}${row('Check-out', `${fmtDay(st.out)} · ${st.outTime}`, date === st.out ? 'big' : '')}${row('Breakfast', st.breakfast ? 'Included' : 'Not included', st.breakfast ? 'yes' : 'no')}</dl>
       ${st.note ? `<p class="txn">${esc(st.note)}</p>` : ''}</div>`;
   }
   if (b.entry) {
     const e = b.entry;
-    return `<div class="tx"><div class="txh">${ICON.ticket}<b>${esc(b.name)}</b><em>${esc(fmtDay(e.date))}</em></div>
+    return `<div class="tx">${head(ICON.ticket, b.name, fmtDay(e.date))}
       <dl class="txt">${e.rows.map((r, i) => row(r[0], r[1], i === e.rows.length - 1 ? 'big' : '')).join('')}</dl>
       ${e.note ? `<p class="txn">${esc(e.note)}</p>` : ''}</div>`;
   }
@@ -640,19 +666,31 @@ function sortedTrips() {
   return [...S.data.trips].sort((x, y) => { const a = tripStatus(x), b = tripStatus(y); return a.rank - b.rank || a.key - b.key; });
 }
 function tripKm(t) { return t.days.reduce((n, d) => n + (d.km || 0), 0); }
-function sketch(t) {
-  // small drawing of the trip's route, from the stops
-  const pts = [];
-  for (const d of t.days) for (const s of d.stops) if (s.lat != null && !s.nofit) pts.push([s.lat, s.lon]);
-  if (pts.length < 2) return '';
-  const la = pts.map((p) => p[0]), lo = pts.map((p) => p[1]);
-  const mla = Math.min(...la), Mla = Math.max(...la), mlo = Math.min(...lo), Mlo = Math.max(...lo);
-  const k = Math.cos((mla + Mla) / 2 * Math.PI / 180);
-  const w = Math.max(1e-6, (Mlo - mlo) * k), h = Math.max(1e-6, Mla - mla);
-  const sc = Math.min(84 / w, 84 / h);
-  const xy = pts.map((p) => [8 + ((p[1] - mlo) * k * sc) + (84 - w * sc) / 2, 8 + ((Mla - p[0]) * sc) + (84 - h * sc) / 2]);
-  const d = 'M' + xy.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L');
-  return `<svg class="sk" viewBox="0 0 100 100" aria-hidden="true"><path d="${d}" class="skl"/>${xy.filter((_, i) => i === 0 || i === xy.length - 1).map((p) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4" class="skd"/>`).join('')}</svg>`;
+const STAMP_D = (() => {
+  // a postage stamp outline: a square with round bites along every edge
+  const r = 3.4, step = 10, n = 10, W = 100;
+  let d = 'M0 0';
+  for (let i = 0; i < n; i++) { const x = step / 2 + i * step; d += `L${x - r} 0A${r} ${r} 0 0 0 ${x + r} 0`; }
+  d += `L${W} 0`;
+  for (let i = 0; i < n; i++) { const y = step / 2 + i * step; d += `L${W} ${y - r}A${r} ${r} 0 0 0 ${W} ${y + r}`; }
+  d += `L${W} ${W}`;
+  for (let i = n - 1; i >= 0; i--) { const x = step / 2 + i * step; d += `L${x + r} ${W}A${r} ${r} 0 0 0 ${x - r} ${W}`; }
+  d += `L0 ${W}`;
+  for (let i = n - 1; i >= 0; i--) { const y = step / 2 + i * step; d += `L0 ${y + r}A${r} ${r} 0 0 0 0 ${y - r}`; }
+  return d + 'Z';
+})();
+const bulbs = (n) => Array.from({ length: n }, (_, i) => { const t = 0.12 + i * (0.76 / (n - 1)); const x = (1 - t) ** 2 * 18 + 2 * (1 - t) * t * 50 + t * t * 82, y = (1 - t) ** 2 * 30 + 2 * (1 - t) * t * 50 + t * t * 30; return `<circle class="bulb" cx="${x.toFixed(1)}" cy="${(y + 3).toFixed(1)}" r="2.6"/>`; }).join('');
+const STAMP_ART = {
+  mountains: '<path d="M18 70L37 40l10 13 13-21 22 38"/><path d="M33 46.5l4-6.5 4 5"/><path d="M22 80q5-4 10 0t10 0t10 0t10 0t10 0"/>',
+  coast: '<circle cx="50" cy="40" r="10"/><path d="M50 22v4M50 54v4M32 40h4M64 40h4M37.3 27.3l2.8 2.8M59.9 49.9l2.8 2.8M62.7 27.3l-2.8 2.8M40.1 49.9l-2.8 2.8"/><path d="M18 68q8-6 16 0t16 0t16 0t16 0"/><path d="M24 78q6.5-5 13 0t13 0t13 0t13 0"/>',
+  lights: '<path d="M18 30Q50 50 82 30"/>' + '__BULBS__' + '<path d="M22 80V58h8v6h8v-6h8v6h8v-6h8v6h8v-6h8v22"/><path d="M44 80v-7a6 6 0 0 1 12 0v7"/>',
+  city: '<path d="M20 80V52h14v28M34 80V38h14v42M48 80V58h12v22M60 80V46h20v34"/><path d="M39 46h4M39 54h4M39 62h4M66 54h8M66 62h8"/>',
+};
+STAMP_ART.lights = STAMP_ART.lights.replace('__BULBS__', bulbs(6));
+function stamp(t) {
+  const art = STAMP_ART[t.art] || STAMP_ART.city;
+  const post = tripStatus(t).cls === 'past' ? '<g class="pm"><circle cx="72" cy="28" r="15"/><circle cx="72" cy="28" r="11"/><path d="M30 20q7-4 14 0t14 0M30 28q7-4 14 0t14 0M30 36q7-4 14 0t14 0"/></g>' : '';
+  return `<svg class="stamp ${esc(t.tint || 'sage')}" viewBox="-4 -4 108 108" aria-hidden="true"><path class="sp-bg" d="${STAMP_D}"/><rect class="sp-fr" x="8" y="8" width="84" height="84" rx="1.5"/><g class="sp-art">${art}</g>${post}</svg>`;
 }
 function openHome() {
   S.view = 'home';
@@ -687,7 +725,7 @@ function tripCard(t) {
   return `<button class="tcard ${st.cls}" type="button" data-trip="${esc(t.id)}">
     <span class="tinfo"><span class="pill ${st.cls}">${esc(st.pill)}</span><b class="tt">${esc(t.title)}</b><span class="ts">${esc(t.subtitle)}</span>
     <span class="tm">${esc(fmtRange(t.start, t.end))} · ${t.days.length === 1 ? 'Day trip' : t.days.length + ' days'} · ${tripKm(t).toLocaleString('en-GB')} km</span></span>
-    ${sketch(t)}</button>`;
+    ${stamp(t)}</button>`;
 }
 $('#q').addEventListener('input', (e) => renderHome(e.target.value));
 $('#qClear').addEventListener('click', () => { $('#q').value = ''; renderHome(''); $('#q').focus(); });
@@ -703,10 +741,10 @@ $('#homeList').addEventListener('click', (e) => {
 /* ---------------- chips ---------------- */
 function renderChips() {
   const t = todayStr();
-  const chips = [`<button class="chip" type="button" data-day="0" aria-current="${S.view === 'overview'}"><b>Trip</b>all</button>`];
+  const chips = [`<button class="chip" type="button" data-day="0" aria-current="${S.view === 'overview'}" aria-label="Whole trip"><b>Trip</b></button>`];
   for (const d of S.trip.days) {
     const dd = pd(d.date);
-    chips.push(`<button class="chip${d.date === t ? ' today' : ''}" type="button" data-day="${d.n}" aria-current="${S.view !== 'overview' && !!S.day && S.day.n === d.n}"><b>${WD[dd.getDay()]} ${dd.getDate()}</b>Day ${d.n}</button>`);
+    chips.push(`<button class="chip${d.date === t ? ' today' : ''}" type="button" data-day="${d.n}" aria-current="${S.view !== 'overview' && !!S.day && S.day.n === d.n}" aria-label="Day ${d.n}, ${fmtDay(d.date)}${d.date === t ? ', today' : ''}"><i style="background:${dayColor(d.n, 'dark')}"></i><b>${WD[dd.getDay()]} ${dd.getDate()}</b></button>`);
   }
   $('#days').innerHTML = chips.join('');
   measure();
@@ -737,7 +775,7 @@ function openOverview() {
     ${cnt}
     ${t.note ? `<p class="note">${esc(t.note)}</p>` : ''}
     <div class="meta"><span>${esc(t.summary)}</span>${pend ? `<button class="lnkbtn" type="button" data-more="1"><b>${pend}</b> to do before the trip</button>` : ''}${wordsOf(t).length ? `<button class="lnkbtn" type="button" data-words="1"><b>${wordsOf(t).length}</b> words to find</button>` : ''}</div>
-    <ul class="dl">${t.days.map((d) => { const dd = pd(d.date); return `<li><button type="button" data-goday="${d.n}"><span class="d">${WD[dd.getDay()]} ${dd.getDate()}<small>Day ${d.n}</small></span><span>${esc(d.title)}<br><small class="muted">${esc(d.sleep)}</small></span><span class="km">${d.km} km</span></button></li>`; }).join('')}</ul>`;
+    <ul class="dl">${t.days.map((d) => { const dd = pd(d.date); return `<li><button type="button" data-goday="${d.n}"><span class="d"><i class="dd" style="background:${dayColor(d.n)}"></i>${WD[dd.getDay()]} ${dd.getDate()}<small>Day ${d.n}</small></span><span>${esc(d.title)}<br><small class="muted">${esc(d.sleep)}</small></span><span class="km">${d.km} km</span></button></li>`; }).join('')}</ul>`;
   sbody.scrollTop = 0;
   drawOverview();
 }
@@ -761,7 +799,7 @@ function openDay(n, keepSheet) {
       const story = (s.boxes || []).some((b) => b.type === 'leer');
       const xtra = [...(s.tags || []).map(tagHTML), s.booking ? '<span class="tag bk">booking</span>' : '', story ? '<span class="tag st">story</span>' : '', s.lat != null ? `<span class="dist" data-dist="${esc(s.id)}">${esc(distTxt(s))}</span>` : ''].join('');
       return `<li class="${done.has(s.id) ? 'done' : ''}" data-row="${esc(s.id)}">
-        <div class="tm">${esc(s.time)}</div><div>${nb}</div>
+        <div class="tm${(s.tags || []).includes('hora fija') ? ' fix' : ''}">${esc(s.time)}</div><div>${nb}</div>
         <div class="bd" data-open="${esc(s.id)}" role="button" tabindex="0"><div class="nm">${esc(s.name)}</div>${s.desc ? `<div class="ds">${esc(s.desc)}</div>` : ''}${xtra ? `<div class="xtra">${xtra}</div>` : ''}</div>
         <button class="chk" type="button" data-done="${esc(s.id)}" aria-pressed="${done.has(s.id)}" aria-label="Mark ${esc(s.name)} as done"><i></i></button></li>`;
     }).join('')}</ul>
@@ -787,13 +825,13 @@ function openStop(id) {
   const prev = d.stops[idx - 1], next = d.stops[idx + 1];
   const listen = (s.boxes || []).filter((b) => LISTEN.has(b.type));
   const bk = s.booking ? bookingById(s.booking) : null;
+  const fixed = (s.tags || []).includes('hora fija');
   sbody.innerHTML = `
     <button class="back2" type="button" data-goday="${d.n}">${ICON.back}<span>Day ${d.n} · ${fmtDay(d.date)}</span></button>
-    <div class="eyebrow">${esc(s.time)}</div>
+    <div class="shead"><span class="stime${fixed ? ' fix' : ''}">${esc(s.time)}${fixed ? '<small>fixed</small>' : ''}</span>${(s.tags || []).filter((x) => !(fixed && x === 'hora fija')).map(tagHTML).join('')}${s.lat != null ? `<span class="dist" data-dist="${esc(s.id)}">${esc(distTxt(s))}</span>` : ''}</div>
     <h2 class="stitle">${esc(s.name)}</h2>
-    <div class="srow">${(s.tags || []).map(tagHTML).join('')}${s.lat != null ? `<span class="dist" data-dist="${esc(s.id)}">${esc(distTxt(s))}</span>` : ''}</div>
     ${s.desc ? `<p class="sdesc">${mk(esc(s.desc))}</p>` : ''}
-    <div class="btns">
+    <div class="btns main">
       ${s.lat != null || s.q ? `<a class="btn pri" href="${esc(wazeUrl(s))}" target="_blank" rel="noopener">${ICON.go}Waze</a>` : ''}
       ${listen.length ? `<button class="btn" type="button" data-say="all">${ICON.play}<span>Listen</span></button>` : ''}
       <button class="btn" type="button" data-done="${esc(s.id)}" aria-pressed="${done}" aria-label="Mark as done">${ICON.check}<span>Done</span></button>
@@ -840,6 +878,7 @@ sbody.addEventListener('click', (e) => {
 sbody.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const o = e.target.closest('[data-open]'); if (o) openStop(o.dataset.open); } });
 
 /* ---------------- weather ---------------- */
+const WXI = (c) => c === 0 ? 'sun' : c <= 2 ? 'cloudsun' : c === 3 ? 'cloud' : c <= 48 ? 'fog' : c <= 67 ? 'rain' : c <= 77 ? 'snow' : c <= 82 ? 'rain' : 'storm';
 const WMO = (c) => c === 0 ? 'Clear' : c <= 2 ? 'Partly cloudy' : c === 3 ? 'Cloudy' : c <= 48 ? 'Fog' : c <= 57 ? 'Drizzle' : c <= 67 ? 'Rain' : c <= 77 ? 'Snow' : c <= 82 ? 'Showers' : 'Storms';
 const wxKey = (d) => `wx:${d.date}:${d.wx.lat},${d.wx.lon}`;
 const wxInRange = (d) => { const a = dayDiff(d.date, todayStr()); return a <= 15 && a >= -1; };
@@ -855,15 +894,16 @@ async function fetchWx(d) {
 }
 async function loadWx(d) {
   const el = $('#wx'); if (!el || !d.wx) return;
-  const show = (w, stamp) => { if (S.day !== d || !el.isConnected) return; el.innerHTML = `<b>${Math.round(w.min)}° / ${Math.round(w.max)}°</b><span>${esc(WMO(w.code))}${w.rain != null ? ` · rain ${w.rain}%` : ''}</span><span class="muted r">${esc(d.wx.name)}${stamp ? ' · ' + esc(stamp) : ''}</span>`; };
-  const plain = (txt, right) => { if (!el.isConnected) return; el.innerHTML = `<span>${esc(txt)}</span>${right ? `<span class="muted r">${esc(right)}</span>` : ''}`; };
+  const show = (w, stamp) => { if (S.day !== d || !el.isConnected) return; el.innerHTML = `<span class="wxi">${ICON[WXI(w.code)]}</span><span class="wxm"><b>${Math.round(w.min)}° <i>/</i> ${Math.round(w.max)}°</b><span>${esc(WMO(w.code))}${w.rain != null ? ` · rain ${w.rain}%` : ''}</span></span><span class="wxs">${esc(d.wx.name)}${stamp ? '<br>' + esc(stamp) : ''}</span>`; };
+  const cap = (x) => (x ? x[0].toUpperCase() + x.slice(1) : '');
+  const plain = (name, txt, right) => { if (!el.isConnected) return; el.innerHTML = `<span class="wxi">${ICON.thermo}</span><span class="wxm"><span class="wxn">${esc(name)}</span><span class="wxc">${esc(cap(txt))}</span>${right ? `<span class="wxs l">${esc(right)}</span>` : ''}</span>`; };
   const c = LS.get(wxKey(d), null);
   if (c) show(c, 'saved ' + c.at);
-  else if (!wxInRange(d)) plain(`${d.wx.name}: ${d.clim || ''}`, 'forecast ~16 days before');
-  else if (!navigator.onLine) plain(`Offline. ${d.clim || ''}`);
+  else if (!wxInRange(d)) plain(d.wx.name, d.clim || '', 'Forecast opens about 16 days before');
+  else if (!navigator.onLine) plain(d.wx.name + ' · offline', d.clim || '');
   const w = await fetchWx(d);
   if (w) show(w, '');
-  else if (!c && wxInRange(d) && navigator.onLine) plain(d.clim || 'No forecast');
+  else if (!c && wxInRange(d) && navigator.onLine) plain(d.wx.name, d.clim || 'No forecast yet');
 }
 
 /* ---------------- pages ---------------- */
@@ -880,7 +920,7 @@ function openBookings(focus) {
     return `<article class="card" id="bk-${esc(b.id)}">
       <h3>${esc(b.name)}</h3><div class="when">${esc(b.when)}</div>
       <span class="pay ${b.pay.state === 'paid' ? 'paid' : 'due'}">${esc(b.pay.text)}</span>
-      ${bookingPanel(b, null)}
+      ${bookingPanel(b, null, true)}
       <dl class="kv">
         <dt>Code</dt><dd><span class="code">${esc(b.code)}</span> <button class="mini" type="button" data-copy="${esc(b.code)}">${ICON.copy}Copy</button></dd>
         ${b.pin ? `<dt>PIN</dt><dd><span class="code">${esc(b.pin)}</span></dd>` : ''}

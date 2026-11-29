@@ -1,5 +1,5 @@
 // Offline: app shell cache-first, trip data network-first, map tiles cache-first.
-const V = 'v10';
+const V = 'v11';
 const SHELL = 'shell-' + V;
 const TILES = 'tiles-v2';
 const ASSETS = 'mapassets-v1';
