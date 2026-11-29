@@ -266,7 +266,7 @@ table.gl{width:100%;border-collapse:collapse;font-size:16px}
 .lock input{width:100%;font-size:17px;padding:14px;border-radius:12px;border:1px solid rgba(253,251,247,.3);background:rgba(253,251,247,.08);color:#FDFBF7;text-align:center}
 .lock button{width:100%;margin-top:12px;min-height:50px;border-radius:12px;background:var(--coral);color:#fff;font-weight:700;font-size:17px}
 .lock .err{color:#FDBA8C;min-height:24px;margin-top:12px}
-.toast{position:fixed;left:50%;bottom:calc(30px + var(--safe-b));transform:translate(-50%,40px);opacity:0;z-index:90;background:#292524;color:#FDFBF7;padding:10px 16px;border-radius:12px;font-size:15px;transition:.25s;pointer-events:none;max-width:90vw;text-align:center}
+.toast{position:fixed;left:50%;bottom:calc(30px + var(--safe-b));line-height:1.35;transform:translate(-50%,40px);opacity:0;z-index:90;background:#292524;color:#FDFBF7;padding:10px 16px;border-radius:12px;font-size:15px;transition:.25s;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
 @media (min-width:900px){

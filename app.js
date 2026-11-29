@@ -44,7 +44,7 @@ let BOXES = [];
 
 /* ---------------- toast ---------------- */
 let toastT;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
+function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
 
 /* ---------------- crypto ---------------- */
 async function decrypt(enc, pass) {
@@ -225,30 +225,53 @@ function selectMarker(id) {
 }
 
 /* ---------------- location ---------------- */
+let wantCenter = false;
+function nearestTripKm() {
+  let best = Infinity;
+  for (const d of S.trip ? S.trip.days : []) for (const s of d.stops) if (s.lat != null && !s.nofit) best = Math.min(best, km(S.me, [s.lat, s.lon]));
+  return best;
+}
+function centerOnMe() {
+  wantCenter = false;
+  panTo(S.me, Math.max(map.getZoom(), 14));
+  const far = nearestTripKm();
+  if (far > 150 && far < Infinity) toast(`You are here, ${Math.round(far).toLocaleString('en-GB')} km from this trip.`);
+}
+function onPos(p) {
+  S.me = [p.coords.latitude, p.coords.longitude];
+  if (!meMk) {
+    const el = document.createElement('div'); el.className = 'me'; el.setAttribute('aria-label', 'You are here');
+    meMk = new maplibregl.Marker({ element: el }).setLngLat([S.me[1], S.me[0]]).addTo(map);
+    meMk.getElement().style.zIndex = 10;
+  } else meMk.setLngLat([S.me[1], S.me[0]]);
+  if (wantCenter) centerOnMe();
+  updateDist();
+}
+function onGeoErr(e) {
+  if (e.code === 1) {
+    toast('Location is off for this app. On the iPhone: Settings → Privacy & Security → Location Services → Safari Websites → While Using the App.', 9000);
+    stopGeo(); LS.del('geo');
+  } else if (e.code === 2) {
+    if (!S.me) toast('Location not available. Check that Location Services is on.', 5000);
+  } else if (wantCenter && !S.me) toast('Still looking for GPS…');
+}
 function startGeo(center) {
   if (!('geolocation' in navigator)) { toast('This device has no location.'); return; }
-  S.follow = !!center;
-  if (S.watch != null) { if (center && S.me) panTo(S.me, Math.max(map.getZoom(), 15)); return; }
+  if (center) wantCenter = true;
+  if (S.watch != null) {
+    if (center) { if (S.me) centerOnMe(); else toast('Finding your location…'); }
+    return;
+  }
   $('#locBtn').classList.add('on');
-  let first = true;
-  S.watch = navigator.geolocation.watchPosition((p) => {
-    S.me = [p.coords.latitude, p.coords.longitude];
-    if (!meMk) {
-      const el = document.createElement('div'); el.className = 'me';
-      meMk = new maplibregl.Marker({ element: el }).setLngLat([S.me[1], S.me[0]]).addTo(map);
-    } else meMk.setLngLat([S.me[1], S.me[0]]);
-    if (first && S.follow) panTo(S.me, Math.max(map.getZoom(), 14));
-    first = false;
-    updateDist();
-  }, (e) => {
-    toast(e.code === 1 ? 'Location is blocked. Allow it in Settings → Privacy → Location.' : 'No GPS signal yet.');
-    if (e.code === 1) stopGeo();
-  }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+  if (center) toast('Finding your location…');
+  // a quick first fix, then precise updates
+  navigator.geolocation.getCurrentPosition(onPos, onGeoErr, { enableHighAccuracy: false, maximumAge: 120000, timeout: 15000 });
+  S.watch = navigator.geolocation.watchPosition(onPos, onGeoErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 60000 });
   LS.set('geo', 1);
 }
 function stopGeo() {
   if (S.watch != null) navigator.geolocation.clearWatch(S.watch);
-  S.watch = null; $('#locBtn').classList.remove('on');
+  S.watch = null; wantCenter = false; $('#locBtn').classList.remove('on');
 }
 function km(a, b) {
   const R = 6371, r = Math.PI / 180;
@@ -466,9 +489,9 @@ $('#q').addEventListener('input', (e) => renderHome(e.target.value));
 $('#qClear').addEventListener('click', () => { $('#q').value = ''; renderHome(''); $('#q').focus(); });
 $('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); $('#q').blur(); });
 $('#homeList').addEventListener('click', (e) => {
-  const c = e.target.closest('[data-trip]'); if (c) { setTrip(c.dataset.trip); return; }
+  const c = e.target.closest('[data-trip]'); if (c) { setTrip(c.dataset.trip); startGeo(false); return; }
   const h = e.target.closest('[data-hit]');
-  if (h) { const [tid, sid] = h.dataset.hit.split('|'); setTrip(tid, true); openStop(sid); }
+  if (h) { const [tid, sid] = h.dataset.hit.split('|'); setTrip(tid, true); openStop(sid); startGeo(false); }
 });
 
 /* ---------------- chips ---------------- */
