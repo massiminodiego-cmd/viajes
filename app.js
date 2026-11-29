@@ -9,6 +9,7 @@ const LS = {
 };
 const ICON = {
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  fwd: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
   go: '<svg viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>',
   stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
@@ -21,21 +22,25 @@ const ICON = {
   bed: '<svg viewBox="0 0 24 24"><path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/></svg>',
   clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
   copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
-  phone: '<svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
   mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
   link: '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>',
 };
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const fmtDay = (s) => { const d = pd(s); return `${WD[d.getDay()]} ${d.getDate()} ${MO[d.getMonth()]}`; };
+const fmtRange = (a, b) => { const x = pd(a), y = pd(b); return x.getMonth() === y.getMonth() ? `${x.getDate()}–${y.getDate()} ${MO[y.getMonth()]} ${y.getFullYear()}` : `${x.getDate()} ${MO[x.getMonth()]} – ${y.getDate()} ${MO[y.getMonth()]} ${y.getFullYear()}`; };
 const dayDiff = (a, b) => Math.round((pd(a) - pd(b)) / 864e5);
 const isDesk = () => matchMedia('(min-width:900px)').matches;
 const norm = (p) => p.normalize('NFC').trim().toLowerCase().replace(/\s+/g, '-');
+const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const LISTEN = new Set(['leer', 'datos', 'kids', 'pelicula', 'buscar']);
 
-const S = { data: null, trip: null, view: 'overview', day: null, stop: null, me: null, acc: null, watch: null, follow: false, speaking: null };
-const sheet = $('#sheet'), sbody = $('#sbody'), fabs = $('#fabs');
+const S = { data: null, trip: null, view: 'home', day: null, stop: null, me: null, watch: null, follow: false, speaking: null, sheetState: 'half' };
+const sheet = $('#sheet'), sbody = $('#sbody'), fabs = $('#fabs'), home = $('#home');
+let BOXES = [];
 
 /* ---------------- toast ---------------- */
 let toastT;
@@ -51,10 +56,11 @@ async function decrypt(enc, pass) {
 }
 
 /* ---------------- map ---------------- */
+const C = { green: '#1f6b4f', coral: '#e2725b' };
 const OFM = 'https://tiles.openfreemap.org';
 const darkQ = matchMedia('(prefers-color-scheme: dark)');
 const styleUrl = () => OFM + '/styles/' + ((document.documentElement.dataset.theme || (darkQ.matches ? 'dark' : 'light')) === 'dark' ? 'dark' : 'positron');
-const map = new maplibregl.Map({ container: 'map', style: styleUrl(), center: [-1.5, 39], zoom: 5.2, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 0 });
+const map = new maplibregl.Map({ container: 'map', style: styleUrl(), center: [-3, 47], zoom: 4, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 0 });
 map.touchZoomRotate.disableRotation();
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-left');
 let routeFC = { type: 'FeatureCollection', features: [] };
@@ -71,9 +77,10 @@ map.on('style.load', applyRoutes);
 let styleFallback = false;
 map.on('error', (e) => {
   // if the dark style is missing, use the light one
-  if (!styleFallback && !map.isStyleLoaded() && /\/styles\/dark/.test(styleUrl()) && e && e.error && /styles/.test(String(e.error.url || e.error.message || ''))) { styleFallback = true; map.setStyle(OFM + '/styles/positron'); }
+  const msg = String((e && e.error && (e.error.url || e.error.message)) || '');
+  if (!styleFallback && !map.isStyleLoaded() && /\/styles\/dark/.test(styleUrl()) && /styles/.test(msg)) { styleFallback = true; map.setStyle(OFM + '/styles/positron'); }
 });
-darkQ.addEventListener('change', () => map.setStyle(styleUrl()));
+darkQ.addEventListener('change', () => { styleFallback = false; map.setStyle(styleUrl()); });
 const markers = {};
 let meMk = null;
 
@@ -85,7 +92,7 @@ function padding() {
   const H = map.getContainer().clientHeight;
   return { top, left: 30, right: 72, bottom: Math.min(sheetVisH() + 24, Math.max(40, H - top - 160)) };
 }
-const animOK = () => map.isStyleLoaded();
+const animOK = () => map.isStyleLoaded() && S.view !== 'home';
 function panTo(ll, z) {
   const zoom = z ?? Math.max(map.getZoom(), 14);
   const c = map.getContainer();
@@ -98,21 +105,26 @@ function fitPts(pts, maxZoom) {
   if (!pts.length) return;
   const b = new maplibregl.LngLatBounds();
   for (const p of pts) b.extend([p[1], p[0]]);
-  map.fitBounds(b, { padding: padding(), maxZoom, duration: 600, animate: animOK() });
+  try { map.fitBounds(b, { padding: padding(), maxZoom, duration: 600, animate: animOK() }); } catch (e) {}
 }
+const segsOf = (r) => (r && r.length && Array.isArray(r[0][0]) ? r : [r || []]);
 function numMap(d) { const m = {}; let n = 0; for (const s of d.stops) if (s.lat != null) m[s.id] = ++n; return m; }
 function kindCls(s) { return s.kind === 'hotel' ? 'h' : s.kind === 'parking' ? 'p' : ''; }
 function clearMarkers() { for (const k in markers) { markers[k].remove(); delete markers[k]; } }
 function addMarker(key, s, txt, cls, onClick) {
   const el = document.createElement('div');
   el.innerHTML = `<div class="mk ${cls}">${esc(txt)}</div>`;
+  el.setAttribute('role', 'button');
+  el.setAttribute('aria-label', s.name);
   el.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
   markers[key] = new maplibregl.Marker({ element: el }).setLngLat([s.lon, s.lat]).addTo(map);
 }
 function setRoutes(list) { routeFC = { type: 'FeatureCollection', features: list }; applyRoutes(); }
-function routeFeature(d, main, pts, dash) {
-  return { type: 'Feature', properties: { day: d.n, dash, color: main ? '#14304f' : (d.n % 2 ? '#14304f' : '#b08d3f'), w: main ? 5 : 3, cw: main ? 8 : 5 }, geometry: { type: 'LineString', coordinates: pts.map((p) => [p[1], p[0]]) } };
+function routeFeature(d, main, segs, dash) {
+  return { type: 'Feature', properties: { day: d.n, dash, color: main ? C.green : (d.n % 2 ? C.green : C.coral), w: main ? 5 : 3, cw: main ? 8 : 5 }, geometry: { type: 'MultiLineString', coordinates: segs.map((seg) => seg.map((p) => [p[1], p[0]])) } };
 }
+function routeKey(d) { let h = 0; const str = JSON.stringify(d.route); for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return 'rt2:' + S.trip.id + ':' + d.n + ':' + h; }
+function dayRoute(d) { const c = LS.get(routeKey(d), null); return c ? { segs: c, real: true } : { segs: segsOf(d.route), real: false }; }
 
 function drawDay(d, fit = true) {
   clearMarkers();
@@ -123,19 +135,18 @@ function drawDay(d, fit = true) {
     addMarker(s.id, s, nums[s.id], kindCls(s) + (done.has(s.id) ? ' done' : ''), () => openStop(s.id, true));
     if (!s.nofit) pts.push([s.lat, s.lon]);
   }
-  for (const p of d.route) pts.push(p);
-  const cached = LS.get(routeKey(d), null);
-  setRoutes([routeFeature(d, true, cached || d.route, !cached)]);
-  if (!cached && navigator.onLine) fetchRoute(d).then((r) => { if (r && S.day === d && S.view !== 'overview') setRoutes([routeFeature(d, true, r, false)]); });
+  for (const seg of segsOf(d.route)) for (const p of seg) pts.push(p);
+  const r = dayRoute(d);
+  setRoutes([routeFeature(d, true, r.segs, !r.real)]);
+  if (!r.real && navigator.onLine) fetchRoute(d).then((x) => { if (x && S.day === d && S.view !== 'overview' && S.view !== 'home') setRoutes([routeFeature(d, true, x, false)]); });
   if (fit) fitPts(pts, 15);
 }
 function drawOverview(fit = true) {
   clearMarkers();
-  const pts = [], feats = [], missing = [];
+  const pts = [], missing = [];
+  const feats = () => S.trip.days.map((d) => { const r = dayRoute(d); return routeFeature(d, false, r.segs, !r.real); });
   for (const d of S.trip.days) {
-    const cached = LS.get(routeKey(d), null);
-    feats.push(routeFeature(d, false, cached || d.route, !cached));
-    if (!cached) missing.push(d);
+    if (!dayRoute(d).real) missing.push(d);
     const seen = new Set();
     for (const s of d.stops) {
       if (s.lat == null || s.nofit) continue;
@@ -146,27 +157,30 @@ function drawOverview(fit = true) {
       pts.push([s.lat, s.lon]);
     }
   }
-  setRoutes(feats);
-  if (missing.length && navigator.onLine) {
-    Promise.all(missing.map(fetchRoute)).then(() => { if (S.view === 'overview') setRoutes(S.trip.days.map((d) => { const c = LS.get(routeKey(d), null); return routeFeature(d, false, c || d.route, !c); })); });
-  }
+  setRoutes(feats());
+  if (missing.length && navigator.onLine) Promise.all(missing.map(fetchRoute)).then(() => { if (S.view === 'overview') setRoutes(feats()); });
   if (fit) fitPts(pts, 12);
 }
-function routeKey(d) { let h = 0; const str = JSON.stringify(d.route); for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return 'rt:' + S.trip.id + ':' + d.n + ':' + h; }
 async function fetchRoute(d) {
   try {
-    const coords = d.route.map((p) => p[1] + ',' + p[0]).join(';');
-    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`);
-    const j = await r.json();
-    if (j.code !== 'Ok') return null;
-    const raw = j.routes[0].geometry.coordinates;
     const out = [];
-    let last = null;
-    for (const c of raw) {
-      const p = [+c[1].toFixed(5), +c[0].toFixed(5)];
-      if (!last || Math.abs(p[0] - last[0]) + Math.abs(p[1] - last[1]) > 0.0007) { out.push(p); last = p; }
+    for (const seg of segsOf(d.route)) {
+      if (seg.length < 2) continue;
+      const coords = seg.map((p) => p[1] + ',' + p[0]).join(';');
+      const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`);
+      const j = await r.json();
+      if (j.code !== 'Ok') return null;
+      const raw = j.routes[0].geometry.coordinates;
+      const pts = [];
+      let last = null;
+      for (const c of raw) {
+        const p = [+c[1].toFixed(5), +c[0].toFixed(5)];
+        if (!last || Math.abs(p[0] - last[0]) + Math.abs(p[1] - last[1]) > 0.0007) { pts.push(p); last = p; }
+      }
+      const end = raw[raw.length - 1]; pts.push([+end[1].toFixed(5), +end[0].toFixed(5)]);
+      out.push(pts);
     }
-    const end = raw[raw.length - 1]; out.push([+end[1].toFixed(5), +end[0].toFixed(5)]);
+    if (!out.length) return null;
     LS.set(routeKey(d), out);
     return out;
   } catch (e) { return null; }
@@ -184,7 +198,7 @@ function startGeo(center) {
   $('#locBtn').classList.add('on');
   let first = true;
   S.watch = navigator.geolocation.watchPosition((p) => {
-    S.me = [p.coords.latitude, p.coords.longitude]; S.acc = p.coords.accuracy;
+    S.me = [p.coords.latitude, p.coords.longitude];
     if (!meMk) {
       const el = document.createElement('div'); el.className = 'me';
       meMk = new maplibregl.Marker({ element: el }).setLngLat([S.me[1], S.me[0]]).addTo(map);
@@ -214,33 +228,32 @@ function distTxt(s) {
   return d < 1 ? `${Math.round(d * 1000)} m from you` : `${d < 10 ? d.toFixed(1) : Math.round(d)} km from you`;
 }
 function updateDist() {
-  for (const el of document.querySelectorAll('[data-dist]')) {
-    const s = findStop(el.dataset.dist);
-    if (s) el.textContent = distTxt(s);
-  }
+  for (const el of document.querySelectorAll('[data-dist]')) { const s = findStop(el.dataset.dist); if (s) el.textContent = distTxt(s); }
 }
 
 /* ---------------- helpers ---------------- */
-function findStop(id) { for (const d of S.trip.days) for (const s of d.stops) if (s.id === id) return s; return null; }
+function findStop(id, trip = S.trip) { for (const d of trip.days) for (const s of d.stops) if (s.id === id) return s; return null; }
 function dayOf(id) { return S.trip.days.find((d) => d.stops.some((s) => s.id === id)); }
 function doneSet() { return new Set(LS.get('done:' + S.trip.id, [])); }
-function toggleDone(id) {
-  const set = doneSet();
-  set.has(id) ? set.delete(id) : set.add(id);
-  LS.set('done:' + S.trip.id, [...set]);
-  return set.has(id);
-}
+function toggleDone(id) { const set = doneSet(); set.has(id) ? set.delete(id) : set.add(id); LS.set('done:' + S.trip.id, [...set]); return set.has(id); }
 function wazeUrl(s) {
   if (s.q) return 'https://waze.com/ul?q=' + encodeURIComponent(s.q) + (s.lat != null ? `&ll=${s.lat},${s.lon}` : '') + '&navigate=yes';
   return `https://waze.com/ul?ll=${s.lat},${s.lon}&navigate=yes`;
 }
-function bookingById(id) { return S.trip.bookings.find((b) => b.id === id); }
-function tagHTML(t) { const c = t === 'gratis' ? 'gratis' : t === 'pago' ? 'pago' : t === 'reservar' ? 'reservar' : 'hora'; return `<span class="tag ${c}">${esc(t)}</span>`; }
-function kindIcon(s) { return { drive: ICON.car, food: ICON.fork, transport: ICON.plane, walk: ICON.walk, hotel: ICON.bed }[s.kind] || ICON.clock; }
-function boxHTML(b, i) {
+function bookingById(id) { return (S.trip.bookings || []).find((b) => b.id === id); }
+function tagHTML(t) { const c = { gratis: 'gratis', pago: 'pago', reservar: 'pago', opcional: 'opc' }[t] || 'hora'; return `<span class="tag ${c}">${esc(t)}</span>`; }
+function kindIcon(s) { return { drive: ICON.car, food: ICON.fork, transport: ICON.plane, walk: ICON.walk, hotel: ICON.bed, parking: ICON.car }[s.kind] || ICON.clock; }
+function spoken(b) {
+  const parts = [b.title.replace(/^Antes de llegar · /, '')];
+  if (b.text) parts.push(b.text);
+  if (b.items) parts.push(...b.items);
+  return parts.map((x) => x.replace(/[.:]?\s*$/, '.')).join('\n');
+}
+function boxHTML(b) {
+  const i = BOXES.push(b) - 1;
   const txt = b.text ? b.text.split('\n\n').map((p) => `<p>${esc(p)}</p>`).join('') : '';
   const items = b.items ? `<ul>${b.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
-  const play = b.type === 'leer' ? `<button class="play" type="button" data-say="${i}">${ICON.play}<span>Listen</span></button>` : '';
+  const play = LISTEN.has(b.type) ? `<button class="play" type="button" data-say="${i}" aria-label="Listen">${ICON.play}<span>Listen</span></button>` : '';
   return `<div class="box ${esc(b.type)}"><h3><span class="sp">${esc(b.title)}</span>${play}</h3>${txt}${items}</div>`;
 }
 
@@ -248,15 +261,15 @@ function boxHTML(b, i) {
 let voice = null;
 function pickVoice() {
   const vs = speechSynthesis.getVoices();
-  voice = vs.find((v) => v.lang === 'es-ES' && /Mónica|Monica|Marisol|Paulina/i.test(v.name)) || vs.find((v) => v.lang === 'es-ES') || vs.find((v) => /^es/.test(v.lang)) || null;
+  voice = vs.find((v) => v.lang === 'es-ES' && /Mónica|Monica|Marisol/i.test(v.name)) || vs.find((v) => v.lang === 'es-ES') || vs.find((v) => /^es/.test(v.lang)) || null;
 }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function stopSpeech() { if ('speechSynthesis' in window) speechSynthesis.cancel(); S.speaking = null; resetPlayBtns(); }
 function say(text, btn) {
   if (!('speechSynthesis' in window)) { toast('This phone cannot read aloud.'); return; }
   const was = S.speaking;
-  speechSynthesis.cancel();
-  resetPlayBtns();
-  if (was === btn) { S.speaking = null; return; }
+  stopSpeech();
+  if (was === btn) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'es-ES'; if (voice) u.voice = voice; u.rate = 0.96;
   u.onend = u.onerror = () => { if (S.speaking === btn) { S.speaking = null; resetPlayBtns(); } };
@@ -274,11 +287,11 @@ function setSheet(state) {
   placeFabs();
 }
 function placeFabs() {
-  const st = S.sheetState || 'half';
+  const st = S.sheetState;
   if (isDesk()) { fabs.style.bottom = '24px'; fabs.style.display = ''; return; }
   const h = st === 'peek' ? 132 : st === 'half' ? innerHeight * 0.52 : innerHeight;
   fabs.style.display = st === 'full' ? 'none' : '';
-  fabs.style.bottom = `calc(${Math.round(h)}px + 12px + env(safe-area-inset-bottom,0px) * ${st === 'peek' ? 1 : 0})`;
+  fabs.style.bottom = `calc(${Math.round(h)}px + 12px${st === 'peek' ? ' + env(safe-area-inset-bottom,0px)' : ''})`;
 }
 (function dragSheet() {
   const grab = $('#grab');
@@ -286,7 +299,7 @@ function placeFabs() {
   grab.addEventListener('pointerdown', (e) => {
     if (isDesk()) return;
     y0 = e.clientY; h0 = sheet.getBoundingClientRect().height; t0 = Date.now(); moved = false;
-    sheet.classList.add('drag'); grab.setPointerCapture(e.pointerId);
+    sheet.classList.add('drag'); try { grab.setPointerCapture(e.pointerId); } catch (err) {}
   });
   grab.addEventListener('pointermove', (e) => {
     if (!sheet.classList.contains('drag')) return;
@@ -312,13 +325,80 @@ function placeFabs() {
   grab.addEventListener('pointercancel', end);
 })();
 
+/* ---------------- home: trip buttons + search ---------------- */
+function tripStatus(t) {
+  const today = todayStr();
+  const a = dayDiff(t.start, today), b = dayDiff(t.end, today);
+  if (a <= 0 && b >= 0) return { rank: 0, key: 0, pill: `Now · Day ${1 - a}`, cls: 'now' };
+  if (a > 0) return { rank: 1, key: a, pill: a === 1 ? 'Tomorrow' : a < 60 ? `In ${a} days` : `In ${Math.round(a / 30.4)} months`, cls: 'soon' };
+  return { rank: 2, key: -b, pill: 'Done', cls: 'past' };
+}
+function sortedTrips() {
+  return [...S.data.trips].sort((x, y) => { const a = tripStatus(x), b = tripStatus(y); return a.rank - b.rank || a.key - b.key; });
+}
+function tripKm(t) { return t.days.reduce((n, d) => n + (d.km || 0), 0); }
+function sketch(t) {
+  // small drawing of the trip's route, from the stops
+  const pts = [];
+  for (const d of t.days) for (const s of d.stops) if (s.lat != null && !s.nofit) pts.push([s.lat, s.lon]);
+  if (pts.length < 2) return '';
+  const la = pts.map((p) => p[0]), lo = pts.map((p) => p[1]);
+  const mla = Math.min(...la), Mla = Math.max(...la), mlo = Math.min(...lo), Mlo = Math.max(...lo);
+  const k = Math.cos((mla + Mla) / 2 * Math.PI / 180);
+  const w = Math.max(1e-6, (Mlo - mlo) * k), h = Math.max(1e-6, Mla - mla);
+  const sc = Math.min(84 / w, 84 / h);
+  const xy = pts.map((p) => [8 + ((p[1] - mlo) * k * sc) + (84 - w * sc) / 2, 8 + ((Mla - p[0]) * sc) + (84 - h * sc) / 2]);
+  const d = 'M' + xy.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L');
+  return `<svg class="sk" viewBox="0 0 100 100" aria-hidden="true"><path d="${d}" class="skl"/>${xy.filter((_, i) => i === 0 || i === xy.length - 1).map((p) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4" class="skd"/>`).join('')}</svg>`;
+}
+function openHome() {
+  S.view = 'home';
+  stopSpeech();
+  home.hidden = false;
+  $('#page').hidden = true;
+  renderHome($('#q').value);
+}
+function renderHome(q) {
+  const list = $('#homeList');
+  const term = fold(q).trim();
+  const trips = sortedTrips();
+  if (!term) {
+    list.innerHTML = trips.map(tripCard).join('') + `<p class="muted center">${trips.length} trip${trips.length === 1 ? '' : 's'} · data updated ${esc(S.data.updated)}</p>`;
+    return;
+  }
+  const tHits = trips.filter((t) => fold([t.title, t.subtitle, t.travelers, t.keywords, t.start.slice(0, 4)].join(' ')).includes(term));
+  const sHits = [];
+  for (const t of trips) for (const d of t.days) for (const s of d.stops) {
+    if (fold(s.name + ' ' + (s.desc || '')).includes(term)) sHits.push({ t, d, s });
+  }
+  let html = tHits.map(tripCard).join('');
+  if (sHits.length) html += `<div class="sec">Places</div><ul class="hits">${sHits.slice(0, 40).map((h) => `<li><button type="button" data-hit="${esc(h.t.id)}|${esc(h.s.id)}">${ICON.pin}<span><b>${esc(h.s.name)}</b><small>${esc(h.t.title)} · Day ${h.d.n} · ${esc(fmtDay(h.d.date))}</small></span></button></li>`).join('')}</ul>`;
+  if (!html) html = `<p class="muted center">Nothing found for "${esc(q)}".</p>`;
+  list.innerHTML = html;
+}
+function tripCard(t) {
+  const st = tripStatus(t);
+  return `<button class="tcard ${st.cls}" type="button" data-trip="${esc(t.id)}">
+    <span class="tinfo"><span class="pill ${st.cls}">${esc(st.pill)}</span><b class="tt">${esc(t.title)}</b><span class="ts">${esc(t.subtitle)}</span>
+    <span class="tm">${esc(fmtRange(t.start, t.end))} · ${t.days.length} days · ${tripKm(t).toLocaleString('en-GB')} km</span></span>
+    ${sketch(t)}</button>`;
+}
+$('#q').addEventListener('input', (e) => renderHome(e.target.value));
+$('#qClear').addEventListener('click', () => { $('#q').value = ''; renderHome(''); $('#q').focus(); });
+$('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); $('#q').blur(); });
+$('#homeList').addEventListener('click', (e) => {
+  const c = e.target.closest('[data-trip]'); if (c) { setTrip(c.dataset.trip); return; }
+  const h = e.target.closest('[data-hit]');
+  if (h) { const [tid, sid] = h.dataset.hit.split('|'); setTrip(tid, true); openStop(sid); }
+});
+
 /* ---------------- chips ---------------- */
 function renderChips() {
   const t = todayStr();
   const chips = [`<button class="chip" type="button" data-day="0" aria-current="${S.view === 'overview'}"><b>Trip</b>all</button>`];
   for (const d of S.trip.days) {
     const dd = pd(d.date);
-    chips.push(`<button class="chip${d.date === t ? ' today' : ''}" type="button" data-day="${d.n}" aria-current="${S.view !== 'overview' && S.day && S.day.n === d.n}"><b>${WD[dd.getDay()]} ${dd.getDate()}</b>Day ${d.n}</button>`);
+    chips.push(`<button class="chip${d.date === t ? ' today' : ''}" type="button" data-day="${d.n}" aria-current="${S.view !== 'overview' && !!S.day && S.day.n === d.n}"><b>${WD[dd.getDay()]} ${dd.getDate()}</b>Day ${d.n}</button>`);
   }
   $('#days').innerHTML = chips.join('');
   measure();
@@ -333,65 +413,70 @@ $('#days').addEventListener('click', (e) => {
 
 /* ---------------- views ---------------- */
 function openOverview() {
-  S.view = 'overview'; S.day = null; S.stop = null;
+  S.view = 'overview'; S.day = null; S.stop = null; BOXES = [];
+  stopSpeech();
   renderChips();
   const t = S.trip, today = todayStr();
   const until = dayDiff(t.start, today), left = dayDiff(t.end, today);
   let cnt = '';
   if (until > 0) cnt = `<div class="cnt"><b>${until}</b><span>${until === 1 ? 'day to go' : 'days to go'}</span></div>`;
   else if (left < 0) cnt = `<p class="muted">Trip finished.</p>`;
-  const todo = t.todo || [], doneT = new Set(LS.get('todo:' + t.id, []));
-  const pend = todo.filter((x) => !doneT.has(x.id)).length;
+  const doneT = new Set(LS.get('todo:' + t.id, []));
+  const pend = (t.todo || []).filter((x) => !doneT.has(x.id)).length;
   sbody.innerHTML = `
-    <div class="eyebrow">${fmtDay(t.start)} → ${fmtDay(t.end)} · ${esc(t.travelers)}</div>
+    <div class="eyebrow">${esc(fmtRange(t.start, t.end))} · ${esc(t.travelers)}</div>
     <h2 class="ovh">${esc(t.subtitle)}</h2>
     ${cnt}
-    <p class="note">${esc(t.note)}</p>
-    <div class="meta"><span>${esc(t.summary)}</span>${pend ? `<span><b>${pend}</b> to do before the trip</span>` : ''}</div>
-    <ul class="dl">${t.days.map((d) => { const dd = pd(d.date); return `<li><button type="button" data-goday="${d.n}"><span class="d">${WD[dd.getDay()]} ${dd.getDate()}<small>Day ${d.n}</small></span><span>${esc(d.title)}<br><small class="muted">${esc(d.sleep)}</small></span><span class="km">${d.km} km</span></button></li>`; }).join('')}</ul>
-    <p class="muted">Data from your mails and the cuaderno de ruta, updated ${esc(S.data.updated)}.</p>`;
+    ${t.note ? `<p class="note">${esc(t.note)}</p>` : ''}
+    <div class="meta"><span>${esc(t.summary)}</span>${pend ? `<button class="lnkbtn" type="button" data-more="1"><b>${pend}</b> to do before the trip</button>` : ''}</div>
+    <ul class="dl">${t.days.map((d) => { const dd = pd(d.date); return `<li><button type="button" data-goday="${d.n}"><span class="d">${WD[dd.getDay()]} ${dd.getDate()}<small>Day ${d.n}</small></span><span>${esc(d.title)}<br><small class="muted">${esc(d.sleep)}</small></span><span class="km">${d.km} km</span></button></li>`; }).join('')}</ul>`;
   sbody.scrollTop = 0;
   drawOverview();
 }
 
 function openDay(n, keepSheet) {
   const d = S.trip.days.find((x) => x.n === n); if (!d) return;
-  S.view = 'day'; S.day = d; S.stop = null;
+  S.view = 'day'; S.day = d; S.stop = null; BOXES = [];
+  stopSpeech();
   renderChips();
   const nums = numMap(d), done = doneSet();
   const isToday = d.date === todayStr();
   sbody.innerHTML = `
-    <div class="dhead"><div class="t"><div class="eyebrow">Day ${d.n} · ${fmtDay(d.date)}${isToday ? ' · Today' : ''}</div><h2 class="dtitle">${esc(d.title)}</h2></div></div>
+    <div class="eyebrow">Day ${d.n} · ${fmtDay(d.date)}${isToday ? ' · Today' : ''}</div>
+    <h2 class="dtitle">${esc(d.title)}</h2>
     <div class="meta"><span><b>${d.km} km</b> by car</span><span>Sleep: <b>${esc(d.sleep)}</b></span>${d.sunset ? `<span>Sunset <b>${esc(d.sunset)}</b></span>` : ''}</div>
-    <p class="lead">${esc(d.lead)}</p>
+    ${d.lead ? `<p class="lead">${esc(d.lead)}</p>` : ''}
     <div class="wx" id="wx"><span class="muted">Weather…</span></div>
     <ul class="tl">${d.stops.map((s) => {
       const n = nums[s.id];
-      const nb = n ? `<span class="nb ${kindCls(s) ? 'h' : ''}">${n}</span>` : `<span class="nb x">${kindIcon(s)}</span>`;
+      const nb = n ? `<span class="nb ${kindCls(s)}">${n}</span>` : `<span class="nb x">${kindIcon(s)}</span>`;
       const story = (s.boxes || []).some((b) => b.type === 'leer');
-      const xtra = [...(s.tags || []).map(tagHTML), s.booking ? '<span class="tag bk">booking</span>' : '', story ? '<span class="tag">story</span>' : '', s.lat != null ? `<span class="dist" data-dist="${esc(s.id)}">${esc(distTxt(s))}</span>` : ''].join('');
+      const xtra = [...(s.tags || []).map(tagHTML), s.booking ? '<span class="tag bk">booking</span>' : '', story ? '<span class="tag st">story</span>' : '', s.lat != null ? `<span class="dist" data-dist="${esc(s.id)}">${esc(distTxt(s))}</span>` : ''].join('');
       return `<li class="${done.has(s.id) ? 'done' : ''}" data-row="${esc(s.id)}">
         <div class="tm">${esc(s.time)}</div><div>${nb}</div>
         <div class="bd" data-open="${esc(s.id)}" role="button" tabindex="0"><div class="nm">${esc(s.name)}</div>${s.desc ? `<div class="ds">${esc(s.desc)}</div>` : ''}${xtra ? `<div class="xtra">${xtra}</div>` : ''}</div>
-        <button class="chk" type="button" data-done="${esc(s.id)}" aria-pressed="${done.has(s.id)}" aria-label="Mark as done"><i></i></button></li>`;
+        <button class="chk" type="button" data-done="${esc(s.id)}" aria-pressed="${done.has(s.id)}" aria-label="Mark ${esc(s.name)} as done"><i></i></button></li>`;
     }).join('')}</ul>
-    ${d.food ? `<div class="box" style="margin-top:14px"><h3>Dónde comer · qué probar</h3><p>${esc(d.food)}</p></div>` : ''}`;
+    ${(d.boxes && d.boxes.length) || d.food ? '<div class="sec">About the day</div>' : ''}
+    ${(d.boxes || []).map(boxHTML).join('')}
+    ${d.food ? boxHTML({ type: 'comer', title: 'Dónde comer · qué probar', text: d.food }) : ''}`;
   sbody.scrollTop = 0;
   drawDay(d);
   loadWx(d);
   if (!keepSheet && S.sheetState === 'peek') setSheet('half');
 }
 
-function openStop(id, fromMap) {
+function openStop(id) {
   const s = findStop(id); if (!s) return;
   const d = dayOf(id);
   if (!S.day || S.day.n !== d.n || S.view === 'overview') { S.day = d; drawDay(d, false); }
-  S.view = 'stop'; S.stop = s;
+  S.view = 'stop'; S.stop = s; BOXES = [];
+  stopSpeech();
   renderChips();
   const done = doneSet().has(id);
   const idx = d.stops.indexOf(s);
   const prev = d.stops[idx - 1], next = d.stops[idx + 1];
-  const leer = (s.boxes || []).filter((b) => b.type === 'leer');
+  const listen = (s.boxes || []).filter((b) => LISTEN.has(b.type));
   const bk = s.booking ? bookingById(s.booking) : null;
   sbody.innerHTML = `
     <button class="back2" type="button" data-goday="${d.n}">${ICON.back}<span>Day ${d.n} · ${fmtDay(d.date)}</span></button>
@@ -401,20 +486,19 @@ function openStop(id, fromMap) {
     ${s.desc ? `<p class="sdesc">${esc(s.desc)}</p>` : ''}
     <div class="btns">
       ${s.lat != null || s.q ? `<a class="btn pri" href="${esc(wazeUrl(s))}" target="_blank" rel="noopener">${ICON.go}Waze</a>` : ''}
-      ${leer.length ? `<button class="btn" type="button" data-say="all">${ICON.play}<span>Listen</span></button>` : ''}
+      ${listen.length ? `<button class="btn" type="button" data-say="all">${ICON.play}<span>Listen</span></button>` : ''}
       <button class="btn" type="button" data-done="${esc(s.id)}" aria-pressed="${done}">${ICON.check}<span>${done ? 'Done' : 'Mark done'}</span></button>
       ${bk ? `<button class="btn" type="button" data-book="${esc(bk.id)}">${ICON.ticket}Booking</button>` : ''}
     </div>
     ${(s.boxes || []).map(boxHTML).join('')}
-    <div class="btns" style="margin-top:18px">
+    <div class="btns pn">
       ${prev ? `<button class="btn" type="button" data-open="${esc(prev.id)}">${ICON.back}<span>${esc(prev.time)}</span></button>` : '<span></span>'}
-      ${next ? `<button class="btn" type="button" data-open="${esc(next.id)}"><span>${esc(next.time)}</span><svg viewBox="0 0 24 24" style="transform:scaleX(-1)"><path d="M15 5l-7 7 7 7"/></svg></button>` : ''}
+      ${next ? `<button class="btn" type="button" data-open="${esc(next.id)}"><span>${esc(next.time)}</span>${ICON.fwd}</button>` : ''}
     </div>`;
   sbody.scrollTop = 0;
   if (S.sheetState === 'peek') setSheet('half');
   selectMarker(id);
-  if (s.lat != null && !s.nofit) setTimeout(() => panTo([s.lat, s.lon], Math.max(map.getZoom(), 14)), 30);
-  else if (s.lat != null) setTimeout(() => panTo([s.lat, s.lon], 12), 30);
+  if (s.lat != null) setTimeout(() => panTo([s.lat, s.lon], s.nofit ? 12 : Math.max(map.getZoom(), 14)), 30);
 }
 
 sbody.addEventListener('click', (e) => {
@@ -424,22 +508,21 @@ sbody.addEventListener('click', (e) => {
   const dn = t.closest('[data-done]');
   if (dn) {
     const id = dn.dataset.done, on = toggleDone(id);
-    dn.setAttribute('aria-pressed', on);
-    const sp = dn.querySelector('span'); if (sp) sp.textContent = on ? 'Done' : 'Mark done';
+    for (const b of sbody.querySelectorAll(`[data-done="${CSS.escape(id)}"]`)) { b.setAttribute('aria-pressed', on); const sp = b.querySelector('span'); if (sp) sp.textContent = on ? 'Done' : 'Mark done'; }
     const row = sbody.querySelector(`[data-row="${CSS.escape(id)}"]`); if (row) row.classList.toggle('done', on);
     const me2 = markerEl(id); if (me2) me2.classList.toggle('done', on);
     return;
   }
   const sy = t.closest('[data-say]');
-  if (sy && S.stop) {
-    const leer = (S.stop.boxes || []).filter((b) => b.type === 'leer');
+  if (sy) {
     let text;
-    if (sy.dataset.say === 'all') text = leer.map((b) => b.title.replace(/^Antes de llegar · /, '') + '. ' + (b.text || '')).join('\n\n');
-    else { const b = S.stop.boxes[+sy.dataset.say]; text = b.title.replace(/^Antes de llegar · /, '') + '. ' + (b.text || ''); }
+    if (sy.dataset.say === 'all') text = (S.stop.boxes || []).filter((b) => LISTEN.has(b.type)).map(spoken).join('\n\n');
+    else text = spoken(BOXES[+sy.dataset.say]);
     say(text, sy);
     return;
   }
-  const bk = t.closest('[data-book]'); if (bk) { openBookings(bk.dataset.book); }
+  const bk = t.closest('[data-book]'); if (bk) { openBookings(bk.dataset.book); return; }
+  if (t.closest('[data-more]')) openMore();
 });
 sbody.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const o = e.target.closest('[data-open]'); if (o) openStop(o.dataset.open); } });
 
@@ -450,7 +533,7 @@ const wxInRange = (d) => { const a = dayDiff(d.date, todayStr()); return a <= 15
 async function fetchWx(d) {
   if (!d.wx || !wxInRange(d) || !navigator.onLine) return null;
   try {
-    const u = `https://api.open-meteo.com/v1/forecast?latitude=${d.wx.lat}&longitude=${d.wx.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FMadrid&start_date=${d.date}&end_date=${d.date}`;
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${d.wx.lat}&longitude=${d.wx.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&start_date=${d.date}&end_date=${d.date}`;
     const j = await (await fetch(u)).json();
     const w = { code: j.daily.weather_code[0], max: j.daily.temperature_2m_max[0], min: j.daily.temperature_2m_min[0], rain: j.daily.precipitation_probability_max[0], at: new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) };
     LS.set(wxKey(d), w);
@@ -459,8 +542,8 @@ async function fetchWx(d) {
 }
 async function loadWx(d) {
   const el = $('#wx'); if (!el || !d.wx) return;
-  const show = (w, stamp) => { if (S.day !== d || !el.isConnected) return; el.innerHTML = `<b>${Math.round(w.min)}° / ${Math.round(w.max)}°</b><span>${esc(WMO(w.code))}${w.rain != null ? ` · rain ${w.rain}%` : ''}</span><span class="muted" style="margin-left:auto">${esc(d.wx.name)}${stamp ? ' · ' + esc(stamp) : ''}</span>`; };
-  const plain = (txt, right) => { el.innerHTML = `<span>${esc(txt)}</span>${right ? `<span class="muted" style="margin-left:auto">${esc(right)}</span>` : ''}`; };
+  const show = (w, stamp) => { if (S.day !== d || !el.isConnected) return; el.innerHTML = `<b>${Math.round(w.min)}° / ${Math.round(w.max)}°</b><span>${esc(WMO(w.code))}${w.rain != null ? ` · rain ${w.rain}%` : ''}</span><span class="muted r">${esc(d.wx.name)}${stamp ? ' · ' + esc(stamp) : ''}</span>`; };
+  const plain = (txt, right) => { if (!el.isConnected) return; el.innerHTML = `<span>${esc(txt)}</span>${right ? `<span class="muted r">${esc(right)}</span>` : ''}`; };
   const c = LS.get(wxKey(d), null);
   if (c) show(c, 'saved ' + c.at);
   else if (!wxInRange(d)) plain(`${d.wx.name}: ${d.clim || ''}`, 'forecast ~16 days before');
@@ -472,16 +555,15 @@ async function loadWx(d) {
 
 /* ---------------- pages ---------------- */
 const page = $('#page'), pbody = $('#pbody');
-function openPage(title, html) {
-  $('#pageTitle').textContent = title; pbody.innerHTML = html; page.hidden = false; pbody.scrollTop = 0;
-}
+function openPage(title, html) { stopSpeech(); $('#pageTitle').textContent = title; pbody.innerHTML = html; page.hidden = false; pbody.scrollTop = 0; }
 $('#pageBack').addEventListener('click', () => { page.hidden = true; });
 
 function openBookings(focus) {
   const t = S.trip;
-  const html = t.bookings.map((b) => {
+  const list = t.bookings || [];
+  const html = list.map((b) => {
     const cancel = b.cancel ? (() => { const n = dayDiff(b.cancel, todayStr()); return n >= 0 ? `<li><b>Free cancellation: ${n} day${n === 1 ? '' : 's'} left</b> (until ${fmtDay(b.cancel)} 23:59).</li>` : ''; })() : '';
-    const qr = b.qr && t.qr && t.qr[b.qr] ? `<div class="qrgrid">${t.qr[b.qr].codes.map((c, i) => `<button class="qrc" type="button" data-qr="${esc(b.qr)}:${i}">${qrSvg(c.msg)}<b>${esc(c.name.split(' ')[0])}</b><small>${esc(c.type)}</small></button>`).join('')}</div><p class="muted" style="margin:8px 0 0">${esc(t.qr[b.qr].note)}</p>` : '';
+    const qr = b.qr && t.qr && t.qr[b.qr] ? `<div class="qrgrid">${t.qr[b.qr].codes.map((c, i) => `<button class="qrc" type="button" data-qr="${esc(b.qr)}:${i}" aria-label="QR ${esc(c.name)}">${qrSvg(c.msg)}<b>${esc(c.name.split(' ')[0])}</b><small>${esc(c.type)}</small></button>`).join('')}</div><p class="muted" style="margin:8px 0 0">${esc(t.qr[b.qr].note)}</p>` : '';
     return `<article class="card" id="bk-${esc(b.id)}">
       <h3>${esc(b.name)}</h3><div class="when">${esc(b.when)}</div>
       <span class="pay ${b.pay.state === 'paid' ? 'paid' : 'due'}">${esc(b.pay.text)}</span>
@@ -496,7 +578,8 @@ function openBookings(focus) {
       <div class="lnk">${(b.links || []).map((l) => `<a class="mini" href="${esc(l.url)}" target="_blank" rel="noopener">${/gmail/i.test(l.label) ? ICON.mail : ICON.link}${esc(l.label)}</a>`).join('')}</div>
     </article>`;
   }).join('');
-  openPage('Bookings', `<p class="muted" style="margin:0 0 12px">From your confirmation mails. "Open in Gmail" works only on Diego's phone.</p>${html}`);
+  const empty = `<div class="card"><h3>No bookings yet</h3><p class="muted" style="margin:6px 0 12px">I found no confirmation mails for this trip. When you book, ask Claude to add them here.</p>${(t.todo || []).length ? `<button class="btn" type="button" data-act="todo">See what to book</button>` : ''}</div>`;
+  openPage('Bookings', list.length ? `<p class="muted" style="margin:0 0 12px">From your confirmation mails. "Open in Gmail" works only on Diego's phone.</p>${html}` : empty);
   if (focus) { const el = $('#bk-' + CSS.escape(focus)); if (el) setTimeout(() => el.scrollIntoView({ block: 'start' }), 30); }
 }
 function qrSvg(msg) {
@@ -525,28 +608,29 @@ function showQR(k, i) {
   v.onclick = (e) => { const b = e.target.closest('[data-q]'); if (!b) return; if (b.dataset.q === 'x') v.hidden = true; else showQR(k, +b.dataset.q); };
 }
 
-function openMore() {
+function openMore(scrollTo) {
   const t = S.trip, doneT = new Set(LS.get('todo:' + t.id, []));
   const off = LS.get('offline:' + t.id, null);
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  const annex = t.annex.map((a) => `<div class="sec">${esc(a.title)}</div><div class="card"><div class="muted" style="margin-bottom:6px">${esc(a.sub)}</div>${a.rows ? `<table class="gl"><tbody>${a.rows.map((r) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>` : `<ul>${a.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`}</div>`).join('');
+  const annex = (t.annex || []).map((a) => `<div class="sec">${esc(a.title)}</div><div class="card"><div class="muted" style="margin-bottom:6px">${esc(a.sub)}</div>${a.rows ? `<table class="gl"><tbody>${a.rows.map((r) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>` : `<ul>${(a.items || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`}</div>`).join('');
   openPage('More', `
-    ${standalone ? '' : `<div class="hint"><b>Install first.</b> In Safari tap Share → Add to Home Screen. Open the app from the icon, then download the offline maps there. Safari and the icon keep separate storage.</div>`}
-    <div class="sec">Offline maps</div>
+    ${standalone ? '' : `<div class="hint"><b>Install first.</b> In Safari tap Share → Add to Home Screen. Open the app from the icon, then download the offline map there. Safari and the icon keep separate storage.</div>`}
+    <div class="sec">Offline map · ${esc(t.title)}</div>
     <div class="card">
-      <p style="margin:0 0 8px">Saves the map around every stop and along every route, plus routes and the app. GPS works without signal.</p>
-      <p class="muted" id="offInfo">${off ? `Saved ${esc(off.n)} map tiles on ${esc(off.at)}.` : 'Nothing saved yet. Use Wi-Fi: about 30–60 MB.'}</p>
+      <p style="margin:0 0 8px">Saves the map around every stop and along every route, plus routes and weather. GPS works without signal.</p>
+      <p class="muted" id="offInfo">${off ? `Saved on ${esc(off.at)}.` : 'Nothing saved yet. Use Wi-Fi: about 30–60 MB.'}</p>
       <div class="prog" id="offProg" hidden><i></i></div>
-      <div class="btns"><button class="btn pri" type="button" data-act="dl">Download whole trip</button><button class="btn" type="button" data-act="clear">Delete maps</button></div>
+      <div class="btns"><button class="btn pri" type="button" data-act="dl">Download this trip</button><button class="btn" type="button" data-act="clear">Delete maps</button></div>
     </div>
-    <div class="sec">Checklist</div>
-    <div class="card"><ul class="todo">${(t.todo || []).map((x) => `<li class="${doneT.has(x.id) ? 'done' : ''}"><span>${esc(x.text)}</span><button class="chk" type="button" data-todo="${esc(x.id)}" aria-pressed="${doneT.has(x.id)}" aria-label="Done"><i></i></button></li>`).join('')}</ul></div>
+    <div class="sec" id="todoSec">Checklist</div>
+    <div class="card">${(t.todo || []).length ? `<ul class="todo">${t.todo.map((x) => `<li class="${doneT.has(x.id) ? 'done' : ''}"><span>${esc(x.text)}</span><button class="chk" type="button" data-todo="${esc(x.id)}" aria-pressed="${doneT.has(x.id)}" aria-label="Done"><i></i></button></li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Nothing pending.</p>'}</div>
     ${annex}
     <div class="sec">This phone</div>
     <div class="card">
       <div class="btns"><button class="btn" type="button" data-act="geo">${S.watch != null ? 'Stop location' : 'Start location'}</button><button class="btn" type="button" data-act="lock">Lock app</button></div>
       <p class="muted" style="margin:0">"Done" marks and the checklist stay on this phone only. Data updated ${esc(S.data.updated)}. Map © OpenStreetMap contributors, OpenFreeMap, OpenMapTiles. Routes OSRM. Weather Open-Meteo.</p>
     </div>`);
+  if (scrollTo) { const el = $('#' + scrollTo); if (el) setTimeout(() => el.scrollIntoView({ block: 'start' }), 30); }
 }
 
 /* ---------------- offline download ---------------- */
@@ -564,13 +648,14 @@ function tileList() {
     if (!pts.length) continue;
     const la = pts.map((p) => p[0]), lo = pts.map((p) => p[1]);
     for (let z = 4; z <= 9; z++) addBox(set, Math.min(...la) - 0.1, Math.min(...lo) - 0.1, Math.max(...la) + 0.1, Math.max(...lo) + 0.1, z);
-    const route = LS.get(routeKey(d), null) || d.route;
-    for (let i = 1; i < route.length; i++) {
-      const a = route[i - 1], b = route[i];
-      const steps = Math.max(1, Math.ceil(km(a, b) / 1.2));
-      for (let k = 0; k <= steps; k++) {
-        const p = [a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps];
-        for (let z = 10; z <= 13; z++) set.add(`${z}/${lon2x(p[1], z)}/${lat2y(p[0], z)}`);
+    for (const route of dayRoute(d).segs) {
+      for (let i = 1; i < route.length; i++) {
+        const a = route[i - 1], b = route[i];
+        const steps = Math.max(1, Math.ceil(km(a, b) / 1.2));
+        for (let k = 0; k <= steps; k++) {
+          const p = [a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps];
+          for (let z = 10; z <= 13; z++) set.add(`${z}/${lon2x(p[1], z)}/${lat2y(p[0], z)}`);
+        }
       }
     }
     for (const p of pts) {
@@ -581,12 +666,12 @@ function tileList() {
   return [...set];
 }
 async function styleAssets() {
-  // style JSONs, TileJSON, sprites and glyphs for both themes
   const out = { urls: new Set(), tiles: null };
   for (const name of ['positron', 'dark']) {
     const su = `${OFM}/styles/${name}`;
+    let st;
+    try { st = await (await fetch(su)).json(); } catch (e) { continue; }
     out.urls.add(su);
-    const st = await (await fetch(su)).json();
     for (const src of Object.values(st.sources || {})) {
       if (src.url) { out.urls.add(src.url); if (!out.tiles) { const tj = await (await fetch(src.url)).json(); out.tiles = tj.tiles[0]; } }
     }
@@ -596,6 +681,7 @@ async function styleAssets() {
     for (const l of st.layers || []) { const f = l.layout && l.layout['text-font']; if (Array.isArray(f) && typeof f[0] === 'string') stacks.add(f.join(',')); }
     if (st.glyphs) for (const fs of stacks) for (const r of ['0-255', '256-511', '8192-8447']) out.urls.add(st.glyphs.replace('{fontstack}', fs).replace('{range}', r));
   }
+  if (!out.tiles) throw new Error('no tiles');
   return out;
 }
 async function downloadAll(btn) {
@@ -606,7 +692,7 @@ async function downloadAll(btn) {
   prog.hidden = false;
   try {
     info.textContent = 'Getting routes and weather…';
-    for (const d of S.trip.days) if (!LS.get(routeKey(d), null)) await fetchRoute(d);
+    for (const d of S.trip.days) if (!dayRoute(d).real) await fetchRoute(d);
     for (const d of S.trip.days) await fetchWx(d);
     info.textContent = 'Getting map styles…';
     const sa = await styleAssets();
@@ -626,27 +712,25 @@ async function downloadAll(btn) {
     info.textContent = fail ? `Saved ${list.length - fail} map pieces. ${fail} failed: try again.` : `Done. Map saved on ${at}.`;
   } catch (e) { info.textContent = 'Download stopped. Check the connection and try again.'; }
   btn.disabled = false;
-  if (S.view === 'overview') openOverview();
 }
 async function settingsAct(act, btn) {
   if (act === 'dl') downloadAll(btn);
   if (act === 'clear') { if ('caches' in window) { await caches.delete('tiles-v2'); await caches.delete('mapassets-v1'); } LS.del('offline:' + S.trip.id); $('#offInfo').textContent = 'Maps deleted.'; }
   if (act === 'geo') { if (S.watch != null) { stopGeo(); LS.del('geo'); btn.textContent = 'Start location'; } else { startGeo(false); btn.textContent = 'Stop location'; } }
   if (act === 'lock') { LS.del('pass'); location.reload(); }
+  if (act === 'todo') openMore('todoSec');
 }
 
 /* ---------------- trips ---------------- */
-function openTrips() {
-  if (S.data.trips.length < 2) { openOverview(); return; }
-  openPage('Trips', `<ul class="dl">${S.data.trips.map((t) => `<li><button type="button" data-trip="${esc(t.id)}"><span class="d">${esc(fmtDay(t.start))}</span><span>${esc(t.title)}<br><small class="muted">${esc(t.subtitle)}</small></span><span class="km"></span></button></li>`).join('')}</ul>`);
-  pbody.onclick = (e) => { const b = e.target.closest('[data-trip]'); if (b) { setTrip(b.dataset.trip); page.hidden = true; pbody.onclick = null; } };
-}
-function setTrip(id) {
+function setTrip(id, quiet) {
   S.trip = S.data.trips.find((t) => t.id === id) || S.data.trips[0];
   LS.set('trip', S.trip.id);
   $('#tripTitle').innerHTML = `${esc(S.trip.title)}<small>${esc(S.trip.subtitle)}</small>`;
-  const t = todayStr();
-  const today = S.trip.days.find((d) => d.date === t);
+  home.hidden = true;
+  page.hidden = true;
+  measure();
+  if (quiet) return;
+  const today = S.trip.days.find((d) => d.date === todayStr());
   today ? openDay(today.n) : openOverview();
 }
 
@@ -660,17 +744,17 @@ function measure() {
 function start(data) {
   S.data = data;
   $('#lock').hidden = true;
-  measure();
-  setSheet(isDesk() ? 'half' : 'half');
-  setTrip(LS.get('trip', data.trips[0].id));
+  setSheet('half');
+  openHome();
   if (LS.get('geo', 0)) startGeo(false);
   addEventListener('resize', () => { measure(); map.resize(); });
 }
-$('#tripBtn').addEventListener('click', openTrips);
+$('#tripBtn').addEventListener('click', openHome);
 $('#bookBtn').addEventListener('click', () => openBookings());
-$('#moreBtn').addEventListener('click', openMore);
+$('#moreBtn').addEventListener('click', () => openMore());
 $('#locBtn').addEventListener('click', () => startGeo(true));
 $('#fitBtn').addEventListener('click', () => { if (S.view === 'overview' || !S.day) drawOverview(); else drawDay(S.day); });
+$('#homeLock').addEventListener('click', () => { LS.del('pass'); location.reload(); });
 
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
