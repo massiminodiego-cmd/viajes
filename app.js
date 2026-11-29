@@ -31,7 +31,7 @@ const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'
 const pd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const fmtDay = (s) => { const d = pd(s); return `${WD[d.getDay()]} ${d.getDate()} ${MO[d.getMonth()]}`; };
-const fmtRange = (a, b) => { const x = pd(a), y = pd(b); return x.getMonth() === y.getMonth() ? `${x.getDate()}–${y.getDate()} ${MO[y.getMonth()]} ${y.getFullYear()}` : `${x.getDate()} ${MO[x.getMonth()]} – ${y.getDate()} ${MO[y.getMonth()]} ${y.getFullYear()}`; };
+const fmtRange = (a, b) => { const x = pd(a), y = pd(b); if (a === b) return `${WD[x.getDay()]} ${x.getDate()} ${MO[x.getMonth()]} ${x.getFullYear()}`; return x.getMonth() === y.getMonth() ? `${x.getDate()}–${y.getDate()} ${MO[y.getMonth()]} ${y.getFullYear()}` : `${x.getDate()} ${MO[x.getMonth()]} – ${y.getDate()} ${MO[y.getMonth()]} ${y.getFullYear()}`; };
 const dayDiff = (a, b) => Math.round((pd(a) - pd(b)) / 864e5);
 const isDesk = () => matchMedia('(min-width:900px)').matches;
 const norm = (p) => p.normalize('NFC').trim().toLowerCase().replace(/\s+/g, '-');
@@ -539,7 +539,7 @@ function tripCard(t) {
   const st = tripStatus(t);
   return `<button class="tcard ${st.cls}" type="button" data-trip="${esc(t.id)}">
     <span class="tinfo"><span class="pill ${st.cls}">${esc(st.pill)}</span><b class="tt">${esc(t.title)}</b><span class="ts">${esc(t.subtitle)}</span>
-    <span class="tm">${esc(fmtRange(t.start, t.end))} · ${t.days.length} days · ${tripKm(t).toLocaleString('en-GB')} km</span></span>
+    <span class="tm">${esc(fmtRange(t.start, t.end))} · ${t.days.length === 1 ? 'Day trip' : t.days.length + ' days'} · ${tripKm(t).toLocaleString('en-GB')} km</span></span>
     ${sketch(t)}</button>`;
 }
 $('#q').addEventListener('input', (e) => renderHome(e.target.value));
