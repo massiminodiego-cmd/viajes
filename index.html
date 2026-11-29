@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#14304f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Viajes">
+<title>Viajes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="map" aria-label="Map"></div>
+
+<header class="top">
+  <div class="bar">
+    <button class="trip" id="tripBtn" type="button"><span id="tripTitle">Viajes</span></button>
+    <div class="acts">
+      <button class="ic" id="bookBtn" type="button" aria-label="Bookings">
+        <svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 5v12" stroke-dasharray="2 2"/></svg>
+      </button>
+      <button class="ic" id="moreBtn" type="button" aria-label="More">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+  <nav class="chips" id="days" aria-label="Days"></nav>
+</header>
+
+<div class="fabs" id="fabs">
+  <button class="fab" id="fitBtn" type="button" aria-label="Show the whole day">
+    <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  </button>
+  <button class="fab" id="locBtn" type="button" aria-label="Show my location">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+  </button>
+</div>
+
+<section class="sheet half" id="sheet" aria-live="polite">
+  <div class="grab" id="grab"><span></span></div>
+  <div class="sbody" id="sbody"></div>
+</section>
+
+<div class="page" id="page" hidden>
+  <div class="pbar">
+    <button class="back" id="pageBack" type="button">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Map</span>
+    </button>
+    <h2 id="pageTitle"></h2>
+  </div>
+  <div class="pbody" id="pbody"></div>
+</div>
+
+<div class="qrview" id="qrview" hidden></div>
+
+<div class="lock" id="lock" hidden>
+  <form id="lockForm" autocomplete="off">
+    <img src="icons/icon-192.png" alt="" width="72" height="72">
+    <h1>Travel notebook</h1>
+    <p>Enter the trip passphrase. You do this once on each phone.</p>
+    <input id="pass" type="text" inputmode="text" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="word-word-word-word-word-00" aria-label="Passphrase">
+    <button type="submit" id="unlockBtn">Unlock</button>
+    <p class="err" id="lockErr" role="alert"></p>
+  </form>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
