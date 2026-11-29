@@ -316,11 +316,28 @@ function boxHTML(b) {
 
 /* ---------------- speech ---------------- */
 let voice = null;
+const NOVELTY = /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Kathy|Ralph)\b/i;
+function voiceScore(v) {
+  if (!/^es\b|^es-/i.test(v.lang) || NOVELTY.test(v.name)) return -1;
+  let s = 0;
+  if (/premium|prémium/i.test(v.name)) s += 40;
+  else if (/enhanced|mejorad/i.test(v.name)) s += 25;
+  if (/^es-ES$/i.test(v.lang)) s += 6; else if (/^es-(AR|MX|US)$/i.test(v.lang)) s += 4;
+  if (/Mónica|Monica|Marisol|Jorge|Diego|Isabela|Paulina|Juan|Lucía|Lucia|Elvira|Álvaro|Alvaro/i.test(v.name)) s += 8;
+  if (v.localService) s += 2;
+  return s;
+}
+function spanishVoices() {
+  if (!('speechSynthesis' in window)) return [];
+  return speechSynthesis.getVoices().map((v) => ({ v, s: voiceScore(v) })).filter((x) => x.s >= 0).sort((a, b) => b.s - a.s).map((x) => x.v);
+}
 function pickVoice() {
-  const vs = speechSynthesis.getVoices();
-  voice = vs.find((v) => v.lang === 'es-ES' && /Mónica|Monica|Marisol/i.test(v.name)) || vs.find((v) => v.lang === 'es-ES') || vs.find((v) => /^es/.test(v.lang)) || null;
+  const list = spanishVoices();
+  const want = LS.get('voice', null);
+  voice = (want && list.find((v) => v.voiceURI === want)) || list[0] || null;
 }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+const voiceRate = () => LS.get('rate', 0.92);
 const SILENT = 'data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
 let audioReady = false;
 function unlockAudio() {
@@ -331,18 +348,21 @@ function unlockAudio() {
   try { const a = new Audio(SILENT); a.playsInline = true; const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
 }
 function chunks(text) {
-  // short pieces: Safari stops long utterances without telling
+  // one sentence per piece; mark the end of each paragraph for a longer pause
   const out = [];
   for (const para of text.split(/\n+/)) {
-    const parts = para.match(/[^.!?;:]+[.!?;:»"]*\s*/g) || [para];
+    const parts = (para.match(/[^.!?;]+[.!?;»"]*\s*/g) || [para]).map((x) => x.trim()).filter(Boolean);
     let cur = '';
+    const flush = () => { if (cur) out.push({ t: cur, end: false }); cur = ''; };
     for (const p of parts) {
-      if ((cur + p).length > 220 && cur) { out.push(cur.trim()); cur = ''; }
-      cur += p;
+      if (cur && (cur + ' ' + p).length > 240) flush();
+      cur = cur ? cur + ' ' + p : p;
+      if (cur.length > 90) flush();
     }
-    if (cur.trim()) out.push(cur.trim());
+    flush();
+    if (out.length) out[out.length - 1].end = true;
   }
-  return out.filter(Boolean);
+  return out;
 }
 function stopSpeech() {
   if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
@@ -351,6 +371,7 @@ function stopSpeech() {
 function say(text, btn) {
   if (!('speechSynthesis' in window)) { toast('This phone cannot read aloud.'); return; }
   unlockAudio();
+  if (!voice) pickVoice();
   const synth = speechSynthesis;
   const was = S.speaking;
   const busy = synth.speaking || synth.pending;
@@ -359,24 +380,27 @@ function say(text, btn) {
   if (was === btn) return;
   const list = chunks(text);
   if (!list.length) return;
-  S.speaking = btn;
+  const token = {};
+  S.speaking = btn; S.token = token;
   btn.innerHTML = ICON.stop + '<span>Stop</span>';
   const done = () => { if (S.speaking === btn) { S.speaking = null; resetPlayBtns(); } };
-  const run = () => {
-    if (S.speaking !== btn) return;
-    list.forEach((c, i) => {
-      const u = new SpeechSynthesisUtterance(c);
-      u.lang = 'es-ES';
-      if (voice && voice.localService) u.voice = voice;
-      u.rate = 0.95;
-      if (i === list.length - 1) u.onend = done;
-      u.onerror = (e) => { if (e.error !== 'interrupted' && e.error !== 'canceled') { toast('Cannot read aloud: ' + e.error); done(); } };
-      synth.speak(u);
-    });
+  let i = 0;
+  const next = () => {
+    if (S.token !== token || S.speaking !== btn) return;
+    if (i >= list.length) { done(); return; }
+    const piece = list[i++];
+    const u = new SpeechSynthesisUtterance(piece.t);
+    u.lang = voice ? voice.lang : 'es-ES';
+    if (voice) u.voice = voice;
+    u.rate = voiceRate(); u.pitch = 1;
+    // storyteller pauses: short after a sentence, longer after a title or paragraph
+    u.onend = () => setTimeout(next, piece.end ? 650 : 260);
+    u.onerror = (e) => { if (e.error !== 'interrupted' && e.error !== 'canceled') { toast('Cannot read aloud: ' + e.error); done(); } };
+    synth.speak(u);
     if (synth.paused) synth.resume();
   };
   // Safari drops speech that starts right after a cancel: wait a moment
-  if (busy) setTimeout(run, 150); else run();
+  if (busy) setTimeout(next, 150); else next();
   setTimeout(() => { if (S.speaking === btn && !synth.speaking) toast('No sound? Turn off Silent Mode and raise the volume.'); }, 3000);
 }
 function resetPlayBtns() { for (const b of document.querySelectorAll('[data-say]')) b.innerHTML = ICON.play + '<span>Listen</span>'; }
@@ -727,12 +751,31 @@ function openMore(scrollTo) {
     <div class="sec" id="todoSec">Checklist</div>
     <div class="card">${(t.todo || []).length ? `<ul class="todo">${t.todo.map((x) => `<li class="${doneT.has(x.id) ? 'done' : ''}"><span>${esc(x.text)}</span><button class="chk" type="button" data-todo="${esc(x.id)}" aria-pressed="${doneT.has(x.id)}" aria-label="Done"><i></i></button></li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Nothing pending.</p>'}</div>
     ${annex}
+    <div class="sec">Story voice</div>
+    <div class="card" id="voiceCard"></div>
     <div class="sec">This phone</div>
     <div class="card">
       <div class="btns"><button class="btn" type="button" data-act="geo">${S.watch != null ? 'Stop location' : 'Start location'}</button><button class="btn" type="button" data-act="lock">Lock app</button></div>
       <p class="muted" style="margin:0">"Done" marks and the checklist stay on this phone only. Data updated ${esc(S.data.updated)}. Map © OpenStreetMap contributors, OpenFreeMap, OpenMapTiles. Relief: Terrain Tiles (AWS Open Data). Routes OSRM. Weather Open-Meteo.</p>
     </div>`);
+  renderVoiceCard();
   if (scrollTo) { const el = $('#' + scrollTo); if (el) setTimeout(() => el.scrollIntoView({ block: 'start' }), 30); }
+}
+function renderVoiceCard() {
+  const el = $('#voiceCard'); if (!el) return;
+  const list = spanishVoices();
+  const best = list[0];
+  const hasGood = list.some((v) => /premium|prémium|enhanced|mejorad/i.test(v.name));
+  const label = (v) => `${v.name} · ${v.lang}`;
+  el.innerHTML = `
+    ${list.length ? `<label class="fld"><span>Voice</span><select id="voiceSel">${list.map((v) => `<option value="${esc(v.voiceURI)}"${voice && v.voiceURI === voice.voiceURI ? ' selected' : ''}>${esc(label(v))}${v === best ? ' (best)' : ''}</option>`).join('')}</select></label>` : '<p class="muted">No Spanish voice found on this phone.</p>'}
+    <label class="fld"><span>Speed</span><input id="rateSel" type="range" min="0.8" max="1.1" step="0.02" value="${voiceRate()}"><b id="rateVal">${Math.round(voiceRate() * 100)}%</b></label>
+    <div class="btns"><button class="btn pri" type="button" data-act="voicetest">${ICON.play}<span>Test voice</span></button></div>
+    ${hasGood ? '' : `<p class="muted" style="margin:0">For a natural voice, download one on the iPhone: Settings → Accessibility → Spoken Content (or Read &amp; Speak) → Voices → Spanish → pick a voice marked Premium or Enhanced. Then reopen the app.</p>`}`;
+  const sel = $('#voiceSel');
+  if (sel) sel.onchange = () => { LS.set('voice', sel.value); pickVoice(); };
+  const r = $('#rateSel');
+  r.oninput = () => { LS.set('rate', +r.value); $('#rateVal').textContent = Math.round(r.value * 100) + '%'; };
 }
 
 /* ---------------- offline download ---------------- */
@@ -839,6 +882,7 @@ async function settingsAct(act, btn) {
   if (act === 'geo') { if (S.watch != null) { stopGeo(); LS.del('geo'); btn.textContent = 'Start location'; } else { startGeo(false); btn.textContent = 'Stop location'; } }
   if (act === 'lock') { LS.del('pass'); location.reload(); }
   if (act === 'todo') openMore('todoSec');
+  if (act === 'voicetest') say('Esta es la voz que va a leer las historias. Glen Coe es el valle más famoso de Escocia, y su fama tiene dos motivos: uno geológico y uno humano.', btn);
 }
 
 /* ---------------- trips ---------------- */

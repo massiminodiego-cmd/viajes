@@ -246,6 +246,11 @@ table.gl{width:100%;border-collapse:collapse;font-size:16px}
 .prog{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:10px 0 6px}
 .prog i{display:block;height:100%;width:0;background:var(--coral);transition:width .2s}
 .muted{color:var(--grey);font-size:15px}
+.fld{display:grid;grid-template-columns:70px minmax(0,1fr) auto;align-items:center;gap:10px;margin:0 0 12px;font-size:16px}
+.fld span{color:var(--grey)}
+.fld select{font:inherit;font-size:16px;color:var(--ink);background:var(--paper2);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;grid-column:2/4}
+.fld input[type=range]{accent-color:var(--coral);min-height:44px}
+.fld b{font-variant-numeric:tabular-nums;font-size:15px}
 .hint{background:var(--kids);border-radius:14px;padding:14px 16px;margin-bottom:14px;font-size:16px}
 
 /* map markers */
