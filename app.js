@@ -922,7 +922,7 @@ function openBookings(focus) {
       <span class="pay ${b.pay.state === 'paid' ? 'paid' : 'due'}">${esc(b.pay.text)}</span>
       ${bookingPanel(b, null, true)}
       <dl class="kv">
-        <dt>Code</dt><dd><span class="code">${esc(b.code)}</span> <button class="mini" type="button" data-copy="${esc(b.code)}">${ICON.copy}Copy</button></dd>
+        ${b.code ? `<dt>Code</dt><dd><span class="code">${esc(b.code)}</span> <button class="mini" type="button" data-copy="${esc(b.code)}">${ICON.copy}Copy</button></dd>` : ''}
         ${b.pin ? `<dt>PIN</dt><dd><span class="code">${esc(b.pin)}</span></dd>` : ''}
         ${b.address ? `<dt>Address</dt><dd><a href="${esc(wazeUrl({ q: b.q || b.address }))}" target="_blank" rel="noopener">${esc(b.address)}</a></dd>` : ''}
         ${(b.phones || []).map((p) => `<dt>${esc(p.label)}</dt><dd><a href="tel:${esc(p.num.replace(/\s/g, ''))}">${esc(p.num)}</a></dd>`).join('')}
